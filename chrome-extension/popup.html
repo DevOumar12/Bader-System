@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ABK-Umrah Nusuk Bridge</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <header class="header">
+    <div class="logo">ABK</div>
+    <div>
+      <h1>ABK-Umrah Bridge</h1>
+      <p>Nusuk Auto-Fill Extension</p>
+    </div>
+  </header>
+
+  <main class="content">
+    <div class="status-row">
+      <span id="statusDot" class="dot offline"></span>
+      <span id="statusText">Not Connected</span>
+    </div>
+
+    <section class="qr-card">
+      <div class="qr-label">Scan from Mobile PWA</div>
+      <canvas id="qrCanvas" width="180" height="180"></canvas>
+      <div class="session-code" id="sessionCode">ABK-XXXXXX</div>
+      <div class="btn-row">
+        <button id="copySessionBtn" class="btn-outline" type="button">Copy ID</button>
+        <button id="regenBtn" class="btn-outline" type="button">New Session</button>
+      </div>
+    </section>
+
+    <details class="config-panel">
+      <summary>Supabase Realtime Settings</summary>
+      <div class="config-body">
+        <label>
+          Supabase Project URL
+          <input id="supabaseUrl" type="url" placeholder="https://xxxx.supabase.co" />
+        </label>
+        <label>
+          Supabase Anon / Publishable Key
+          <input id="supabaseKey" type="password" placeholder="eyJ..." />
+        </label>
+        <button id="saveConfigBtn" class="btn-primary" type="button">Save &amp; Connect</button>
+      </div>
+    </details>
+
+    <button id="testFillBtn" class="btn-gold" type="button">
+      Test Auto-Fill on Active Tab
+    </button>
+
+    <div id="feedback" class="feedback hidden"></div>
+  </main>
+
+  <script src="lib/qrcode.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

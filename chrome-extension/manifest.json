@@ -1,0 +1,27 @@
+{
+  "manifest_version": 3,
+  "name": "ABK-Umrah Nusuk Bridge",
+  "version": "2.0.0",
+  "description": "Real-time Passport MRZ Bridge between ABK-Umrah Mobile PWA and the Nusuk Portal.",
+  "permissions": ["storage", "tabs", "activeTab", "alarms"],
+  "host_permissions": [
+    "https://*.nusuk.sa/*",
+    "https://*.supabase.co/*",
+    "http://localhost/*"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "ABK-Umrah Nusuk Bridge"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://*.nusuk.sa/*", "http://localhost/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}
