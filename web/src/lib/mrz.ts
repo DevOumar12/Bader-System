@@ -28,8 +28,6 @@ export function verifyCheckDigit(field: string, expectedChar: string): boolean {
 
 /**
  * Converts YYMMDD from MRZ to YYYY-MM-DD.
- * For birth dates, dates in the future default to 19xx.
- * For expiry dates, dates default to 20xx.
  */
 export function mrzDateToIso(yymmdd: string, type: 'birth' | 'expiry'): string {
   if (!/^\d{6}$/.test(yymmdd)) return '';
@@ -71,24 +69,95 @@ export function evaluatePassportExpiry(expiryIso: string): {
 }
 
 /**
+ * Cleans OCR noise from a TD3 MRZ Line 1 (e.g. ">>SP<MRTBRAHIM<COUMARCCCLCLCLLLLCCCCC<<<<<<N")
+ * and extracts issuingState, lastName, and firstName cleanly.
+ */
+export function sanitizeTd3Line1(rawLine1: string): {
+  normalizedLine1: string;
+  issuingState: string;
+  lastName: string;
+  firstName: string;
+} {
+  let clean = rawLine1.replace(/\s+/g, '').toUpperCase().replace(/[^A-Z0-9<]/g, '');
+
+  // 1. Anchor on "P<" (or "P[A-Z][A-Z]{3}") to strip leading OCR garbage like ">>S"
+  const pMatch = clean.match(/P<[A-Z]{3}/) || clean.match(/P[A-Z<][A-Z]{3}/);
+  if (pMatch && pMatch.index !== undefined) {
+    clean = clean.slice(pMatch.index);
+  }
+
+  const issuingState = clean.slice(2, 5).replace(/</g, '');
+  let namesZone = clean.slice(5);
+
+  // 2. Strip trailing OCR chevron noise: runs of <, C, L, K (e.g. "CCCLCLCLLLLCCCCC<<<<<<N")
+  namesZone = namesZone
+    .replace(/<{2,}[A-Z0-9<]*$/, '')
+    .replace(/[CLK<]{5,}[A-Z0-9<]*$/, '')
+    .replace(/(C{3,}|L{3,}|K{3,})[CLK<A-Z0-9]*$/, '')
+    .replace(/<+$/, '');
+
+  // 3. Split surname & given name
+  let rawLast = '';
+  let rawFirst = '';
+
+  if (namesZone.includes('<<')) {
+    const parts = namesZone.split(/<<+/);
+    rawLast = parts[0] || '';
+    rawFirst = parts.slice(1).join(' ');
+  } else if (/<[CLK](?=[A-Z]{3,})/.test(namesZone)) {
+    // Common Tesseract artifact: "<<" misread as "<C", "<L", or "<K" (e.g. BRAHIM<COUMAR)
+    const parts = namesZone.split(/<[CLK](?=[A-Z]{3,})/);
+    rawLast = parts[0] || '';
+    rawFirst = parts.slice(1).join(' ');
+  } else if (namesZone.includes('<')) {
+    const idx = namesZone.indexOf('<');
+    rawLast = namesZone.slice(0, idx);
+    rawFirst = namesZone.slice(idx + 1);
+  } else {
+    rawLast = namesZone;
+  }
+
+  const cleanToken = (s: string) =>
+    s
+      .replace(/<+/g, ' ')
+      .replace(/\b[CLK]{3,}\b/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+  const lastName = cleanToken(rawLast);
+  const firstName = cleanToken(rawFirst);
+
+  const rebuilt = `P<${issuingState.padEnd(3, '<')}${lastName.replace(/\s+/g, '<')}<<${firstName.replace(/\s+/g, '<')}`
+    .slice(0, 44)
+    .padEnd(44, '<');
+
+  return {
+    normalizedLine1: rebuilt,
+    issuingState,
+    lastName,
+    firstName,
+  };
+}
+
+/**
  * Cleans raw OCR output and tries to locate two 44-char TD3 passport MRZ lines.
  */
 export function extractTd3LinesFromText(rawText: string): [string, string] | null {
   const candidates = rawText
     .split(/\r?\n/)
     .map((line) => line.replace(/\s+/g, '').toUpperCase().replace(/[^A-Z0-9<]/g, ''))
-    .filter((line) => line.length >= 36);
+    .filter((line) => line.length >= 30);
 
   for (let i = 0; i < candidates.length - 1; i++) {
     const l1 = candidates[i];
     const l2 = candidates[i + 1];
-    if (l1.startsWith('P') || l1.includes('<<')) {
-      return [l1.slice(0, 44).padEnd(44, '<'), l2.slice(0, 44).padEnd(44, '<')];
+    if (l1.includes('P<') || l1.startsWith('P') || l1.includes('<<')) {
+      return [l1, l2.slice(0, 44).padEnd(44, '<')];
     }
   }
 
   if (candidates.length >= 2) {
-    const l1 = candidates[candidates.length - 2].slice(0, 44).padEnd(44, '<');
+    const l1 = candidates[candidates.length - 2];
     const l2 = candidates[candidates.length - 1].slice(0, 44).padEnd(44, '<');
     return [l1, l2];
   }
@@ -97,22 +166,16 @@ export function extractTd3LinesFromText(rawText: string): [string, string] | nul
 }
 
 /**
- * Parses two 44-character ICAO 9303 TD3 passport MRZ lines using `mrz` + explicit check-digit verification.
+ * Parses two ICAO 9303 TD3 passport MRZ lines with OCR noise sanitization + check-digit verification.
  */
 export function parseTd3MrzLines(
   line1Input: string,
   line2Input: string,
   source: 'gemini' | 'tesseract' | 'manual' = 'gemini'
 ): MrzParsedResult {
-  const line1 = line1Input.replace(/\s+/g, '').toUpperCase().slice(0, 44).padEnd(44, '<');
-  const line2 = line2Input.replace(/\s+/g, '').toUpperCase().slice(0, 44).padEnd(44, '<');
-
-  // Direct ICAO TD3 field positions
-  const issuingState = line1.slice(2, 5).replace(/</g, '');
-  const namesPart = line1.slice(5);
-  const [rawLast = '', rawFirst = ''] = namesPart.split('<<');
-  const fallbackLast = rawLast.replace(/<+/g, ' ').trim();
-  const fallbackFirst = rawFirst.replace(/<+/g, ' ').trim();
+  const sanitized = sanitizeTd3Line1(line1Input);
+  const line1 = sanitized.normalizedLine1;
+  const line2 = line2Input.replace(/\s+/g, '').toUpperCase().replace(/[^A-Z0-9<]/g, '').slice(0, 44).padEnd(44, '<');
 
   const rawPassport = line2.slice(0, 9);
   const passportCheck = line2[9] || '';
@@ -129,24 +192,25 @@ export function parseTd3MrzLines(
   const passportNumberValid = verifyCheckDigit(rawPassport, passportCheck);
   const birthDateValid = verifyCheckDigit(rawBirth, birthCheck);
   const expiryDateValid = verifyCheckDigit(rawExpiry, expiryCheck);
-  const compositeInput = rawPassport + passportCheck + rawBirth + birthCheck + rawExpiry + expiryCheck + optionalData + optionalCheck;
+  const compositeInput =
+    rawPassport + passportCheck + rawBirth + birthCheck + rawExpiry + expiryCheck + optionalData + optionalCheck;
   const compositeValid = verifyCheckDigit(compositeInput, compositeCheck);
 
   let passportNumber = rawPassport.replace(/</g, '').trim();
-  let firstName = fallbackFirst;
-  let lastName = fallbackLast;
-  let nationality = rawNationality || issuingState;
+  let firstName = sanitized.firstName;
+  let lastName = sanitized.lastName;
+  let nationality = rawNationality || sanitized.issuingState;
   let birthDate = mrzDateToIso(rawBirth, 'birth');
   let expiryDate = mrzDateToIso(rawExpiry, 'expiry');
   let gender: 'M' | 'F' = rawSex;
 
-  // Enrich / cross-check with `mrz` library when valid TD3 format
+  // Cross-check with `mrz` library on the sanitized lines
   try {
     const libParsed = parse([line1, line2], { autocorrect: true });
     if (libParsed?.fields) {
       if (libParsed.fields.documentNumber) passportNumber = libParsed.fields.documentNumber.trim();
-      if (libParsed.fields.firstName) firstName = libParsed.fields.firstName.trim();
-      if (libParsed.fields.lastName) lastName = libParsed.fields.lastName.trim();
+      if (libParsed.fields.firstName && !firstName) firstName = libParsed.fields.firstName.trim();
+      if (libParsed.fields.lastName && !lastName) lastName = libParsed.fields.lastName.trim();
       if (libParsed.fields.nationality) nationality = libParsed.fields.nationality.trim();
       if (libParsed.fields.birthDate) birthDate = mrzDateToIso(libParsed.fields.birthDate, 'birth');
       if (libParsed.fields.expirationDate) expiryDate = mrzDateToIso(libParsed.fields.expirationDate, 'expiry');
@@ -154,7 +218,7 @@ export function parseTd3MrzLines(
       if (libParsed.fields.sex === 'male') gender = 'M';
     }
   } catch {
-    // Fallback to direct TD3 slice parsing above
+    // Keep sanitized fields
   }
 
   const { isExpired, expiresWithinSixMonths } = evaluatePassportExpiry(expiryDate);
@@ -173,7 +237,7 @@ export function parseTd3MrzLines(
     firstName,
     lastName,
     nationality,
-    issuingState,
+    issuingState: sanitized.issuingState || nationality,
     birthDate,
     expiryDate,
     gender,

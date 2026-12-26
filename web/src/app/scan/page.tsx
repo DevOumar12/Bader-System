@@ -46,6 +46,7 @@ export default function ScanPage() {
 
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [ocrStatus, setOcrStatus] = useState<'idle' | 'gemini' | 'tesseract'>('idle');
+  const [ocrNotice, setOcrNotice] = useState<string | null>(null);
   const [mrzResult, setMrzResult] = useState<MrzParsedResult | null>(null);
 
   // Packages & Form state
@@ -151,17 +152,40 @@ export default function ScanPage() {
     setGender(parsed.gender);
   };
 
-  const processImageForMrz = async (dataUrl: string, mimeType: string) => {
+  const compressImageDataUrl = (dataUrl: string, maxWidth = 1600): Promise<string> => {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        const scale = img.width > maxWidth ? maxWidth / img.width : 1;
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(dataUrl);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/jpeg', 0.86));
+      };
+      img.onerror = () => resolve(dataUrl);
+      img.src = dataUrl;
+    });
+  };
+
+  const processImageForMrz = async (rawDataUrl: string, _mimeType: string) => {
+    const dataUrl = await compressImageDataUrl(rawDataUrl);
     setPreviewUrl(dataUrl);
     setFeedback(null);
+    setOcrNotice(null);
     setOcrStatus('gemini');
 
-    // 1. Primary: Google Gemini 2.5 Flash via secure Next.js API Route
+    // 1. Primary: Google Gemini 2.5 Flash full-page passport vision (VIZ + Arabic + MRZ)
     try {
       const res = await fetch('/api/mrz', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ imageBase64: dataUrl, mimeType }),
+        body: JSON.stringify({ imageBase64: dataUrl, mimeType: 'image/jpeg' }),
       });
 
       if (res.ok) {
@@ -170,6 +194,13 @@ export default function ScanPage() {
           applyParsedMrz(json.result);
           setOcrStatus('idle');
           return;
+        }
+      } else {
+        const errJson = (await res.json().catch(() => ({}))) as { error?: string };
+        if (errJson.error === 'GEMINI_API_KEY_NOT_CONFIGURED') {
+          setOcrNotice(
+            'ملاحظة: مفتاح GEMINI_API_KEY غير مضاف في Vercel — تم استخدام القراءة المحلية (Tesseract). أضف مفتاح Gemini للحصول على قراءة كاملة لصفحة الجواز والاسم العربي بدقة 99%.'
+          );
         }
       }
     } catch {
@@ -555,6 +586,12 @@ export default function ScanPage() {
               <span>
                 {ocrStatus === 'gemini' ? t.scan.extractingGemini : t.scan.extractingTesseract}
               </span>
+            </div>
+          )}
+
+          {ocrNotice && (
+            <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs leading-relaxed">
+              {ocrNotice}
             </div>
           )}
 
