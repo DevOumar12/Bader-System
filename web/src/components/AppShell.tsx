@@ -4,15 +4,14 @@ import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
-  LayoutDashboard,
+  Home,
   ScanLine,
   Users,
-  Package,
-  BellRing,
+  Briefcase,
+  Bell,
   Languages,
   LogOut,
   LogIn,
-  ShieldCheck,
 } from 'lucide-react';
 import { useLanguage } from './LanguageProvider';
 import { useAuth } from './AuthProvider';
@@ -27,30 +26,31 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   const navItems = [
-    { href: '/', label: t.nav.dashboard, icon: LayoutDashboard },
+    { href: '/', label: t.nav.dashboard, icon: Home },
     { href: '/scan', label: t.nav.scan, icon: ScanLine },
     { href: '/pilgrims', label: t.nav.pilgrims, icon: Users },
-    { href: '/packages', label: t.nav.packages, icon: Package },
-    { href: '/logs', label: t.nav.logs, icon: BellRing },
+    { href: '/packages', label: t.nav.packages, icon: Briefcase },
+    { href: '/logs', label: t.nav.logs, icon: Bell },
   ];
 
   return (
-    <div className="min-h-screen flex flex-col md:flex-row bg-[#f4f6fa]">
-      {/* Desktop Sidebar */}
-      <aside className="hidden md:flex md:w-64 md:flex-col bg-[#0B1F3A] text-white shrink-0 border-e border-[#C9A227]/30">
-        <div className="p-5 border-b border-white/10">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-[#7A1C2E] border border-[#C9A227] flex items-center justify-center font-extrabold text-[#E5C158] tracking-wider shadow">
-              ABK
-            </div>
-            <div className="min-w-0">
-              <div className="font-bold text-sm truncate">{t.appName}</div>
-              <div className="text-[11px] text-[#E5C158] truncate">{t.agencyName}</div>
-            </div>
+    <div className="min-h-screen flex flex-col md:flex-row bg-[#F8FAFC] text-[#0F2942]">
+      {/* Clean Light Desktop Sidebar */}
+      <aside className="hidden md:flex md:w-64 md:flex-col bg-white border-e border-slate-100 shrink-0">
+        <div className="p-5 flex items-center gap-3">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/icons/abk-logo.png"
+            alt="Agence Badr Al Koubra"
+            className="w-12 h-12 rounded-full object-contain bg-white p-0.5 shadow-sm border border-slate-100 shrink-0"
+          />
+          <div className="min-w-0">
+            <div className="font-bold text-sm text-[#0F2942] truncate">{t.appName}</div>
+            <div className="text-[11px] text-slate-400 truncate">ABK • Omra &amp; Hajj</div>
           </div>
         </div>
 
-        <nav className="flex-1 p-3 space-y-1">
+        <nav className="flex-1 px-3 py-2 space-y-1">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = pathname === item.href;
@@ -58,34 +58,34 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <Link
                 key={item.href}
                 href={item.href}
-                className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition ${
+                className={`flex items-center gap-3 px-4 py-3 rounded-2xl text-sm transition ${
                   active
-                    ? 'bg-[#7A1C2E] text-white border border-[#C9A227]/60 shadow-sm'
-                    : 'text-slate-200 hover:bg-white/10'
+                    ? 'bg-[#EEF4FB] text-[#134486] font-semibold'
+                    : 'text-slate-500 hover:bg-slate-50 hover:text-[#0F2942] font-medium'
                 }`}
               >
-                <Icon className={`w-4 h-4 ${active ? 'text-[#E5C158]' : 'text-slate-300'}`} />
+                <Icon
+                  className={`w-[18px] h-[18px] ${active ? 'text-[#134486]' : 'text-slate-400'}`}
+                  strokeWidth={active ? 2.2 : 1.8}
+                />
                 <span>{item.label}</span>
               </Link>
             );
           })}
         </nav>
 
-        <div className="p-4 border-t border-white/10 space-y-3">
+        <div className="p-4 border-t border-slate-100">
           {user ? (
-            <div className="flex items-center justify-between gap-2 text-xs bg-white/5 rounded-xl p-2.5">
+            <div className="flex items-center justify-between gap-2 bg-slate-50 rounded-2xl p-3">
               <div className="min-w-0">
-                <div className="font-semibold truncate">{user.fullName}</div>
-                <div className="text-[#E5C158] flex items-center gap-1 capitalize">
-                  <ShieldCheck className="w-3.5 h-3.5" />
-                  {user.role}
-                </div>
+                <div className="font-semibold text-xs text-[#0F2942] truncate">{user.fullName}</div>
+                <div className="text-[11px] text-[#C88A2E] font-medium capitalize">{user.role}</div>
               </div>
               <button
                 type="button"
                 onClick={signOut}
                 title={t.nav.logout}
-                className="p-1.5 rounded-lg hover:bg-white/10 text-slate-300 hover:text-white"
+                className="p-2 rounded-xl hover:bg-white text-slate-400 hover:text-[#B82952] transition"
               >
                 <LogOut className="w-4 h-4" />
               </button>
@@ -93,7 +93,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           ) : (
             <Link
               href="/login"
-              className="flex items-center justify-center gap-2 w-full py-2 rounded-xl bg-[#C9A227] text-[#0B1F3A] font-bold text-xs"
+              className="flex items-center justify-center gap-2 w-full py-2.5 rounded-2xl bg-[#0F2942] hover:bg-[#134486] text-white font-semibold text-xs transition"
             >
               <LogIn className="w-4 h-4" />
               {t.nav.login}
@@ -103,59 +103,79 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </aside>
 
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0 pb-20 md:pb-0">
-        {/* Top Bar */}
-        <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 px-4 md:px-6 h-14 flex items-center justify-between">
-          <div className="flex items-center gap-2.5 md:hidden">
-            <div className="w-8 h-8 rounded-lg bg-[#0B1F3A] border border-[#C9A227] flex items-center justify-center font-bold text-xs text-[#E5C158]">
-              ABK
+      <div className="flex-1 flex flex-col min-w-0 pb-24 md:pb-8">
+        {/* Minimal Airy Top Bar */}
+        <header className="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-slate-100 px-4 md:px-8 h-16 flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/icons/abk-logo.png"
+              alt="ABK"
+              className="w-9 h-9 rounded-full object-contain bg-white border border-slate-100 shadow-xs md:hidden"
+            />
+            <div>
+              <div className="font-bold text-sm text-[#0F2942] leading-tight">
+                {t.agencyName}
+              </div>
+              <div className="text-[11px] text-slate-400 md:hidden">{t.appShort}</div>
             </div>
-            <span className="font-bold text-sm text-[#0B1F3A]">{t.appShort}</span>
-          </div>
-          <div className="hidden md:block text-sm font-semibold text-[#0B1F3A]">
-            {t.agencyName}
           </div>
 
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={toggleLang}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-[#0B1F3A] transition"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-slate-200/80 bg-white hover:bg-slate-50 text-xs font-semibold text-[#0F2942] shadow-2xs transition"
             >
-              <Languages className="w-4 h-4 text-[#7A1C2E]" />
-              <span>{lang === 'ar' ? 'Français' : 'العربية'}</span>
+              <Languages className="w-3.5 h-3.5 text-[#134486]" />
+              <span>{lang === 'ar' ? 'FR' : 'العربية'}</span>
             </button>
+            {!user && (
+              <Link
+                href="/login"
+                className="md:hidden inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#0F2942] text-white text-xs font-semibold"
+              >
+                <LogIn className="w-3.5 h-3.5" />
+                <span>{t.nav.login}</span>
+              </Link>
+            )}
           </div>
         </header>
 
         {isDemoMode && (
-          <div className="bg-amber-50 border-b border-amber-200 px-4 py-2 text-xs text-amber-900 text-center font-medium">
+          <div className="bg-amber-50/90 border-b border-amber-100 px-4 py-1.5 text-[11px] text-amber-800 text-center font-medium">
             {t.demoModeBanner}
           </div>
         )}
 
-        <main className="flex-1 p-4 md:p-6 max-w-7xl w-full mx-auto">{children}</main>
+        <main className="flex-1 px-4 py-5 md:px-8 md:py-7 max-w-6xl w-full mx-auto">
+          {children}
+        </main>
       </div>
 
-      {/* Mobile PWA Bottom Navigation */}
-      <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[#0B1F3A] text-white border-t border-[#C9A227]/40 grid grid-cols-5">
-        {navItems.map((item) => {
-          const Icon = item.icon;
-          const active = pathname === item.href;
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={`flex flex-col items-center justify-center py-2 px-1 text-[10px] font-medium ${
-                active ? 'text-[#E5C158] bg-[#7A1C2E]/60' : 'text-slate-300'
-              }`}
-            >
-              <Icon className="w-5 h-5 mb-0.5" />
-              <span className="truncate max-w-full">{item.label}</span>
-            </Link>
-          );
-        })}
-      </nav>
+      {/* Floating Minimalist White Pill Bottom Navigation (Mobile PWA) */}
+      <div className="md:hidden fixed bottom-3 inset-x-3 z-40">
+        <nav className="bg-white/95 backdrop-blur-md border border-slate-100 rounded-[28px] shadow-[0_8px_30px_rgba(15,41,66,0.10)] px-2 py-1.5 grid grid-cols-5 gap-1">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const active = pathname === item.href;
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={`flex flex-col items-center justify-center py-2 px-1 rounded-[20px] text-[10px] transition ${
+                  active
+                    ? 'bg-[#EEF4FB] text-[#0F2942] font-bold'
+                    : 'text-slate-400 hover:text-slate-600 font-medium'
+                }`}
+              >
+                <Icon className="w-5 h-5 mb-0.5" strokeWidth={active ? 2.1 : 1.7} />
+                <span className="truncate max-w-full">{item.label}</span>
+              </Link>
+            );
+          })}
+        </nav>
+      </div>
     </div>
   );
 }

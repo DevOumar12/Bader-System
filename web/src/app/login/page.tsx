@@ -29,19 +29,22 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-[#0B1F3A] via-[#16355F] to-[#7A1C2E] p-4">
-      <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl overflow-hidden border-t-4 border-[#C9A227]">
-        <div className="p-6 text-center bg-[#0B1F3A] text-white">
-          <div className="w-14 h-14 mx-auto rounded-2xl bg-[#7A1C2E] border-2 border-[#C9A227] flex items-center justify-center font-extrabold text-xl text-[#E5C158] mb-3">
-            ABK
-          </div>
-          <h1 className="text-xl font-extrabold">{t.login.title}</h1>
-          <p className="text-xs text-slate-300 mt-1">{t.login.subtitle}</p>
+    <div className="min-h-screen flex items-center justify-center bg-[#F8FAFC] p-4">
+      <div className="w-full max-w-md bg-white rounded-[28px] shadow-[0_12px_40px_rgba(15,41,66,0.08)] border border-slate-100 p-7 md:p-8">
+        <div className="text-center mb-6">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/icons/abk-logo.png"
+            alt="Agence Badr Al Koubra"
+            className="w-24 h-24 mx-auto object-contain mb-3"
+          />
+          <h1 className="text-xl font-bold text-[#0F2942]">{t.login.title}</h1>
+          <p className="text-xs text-slate-400 mt-1">{t.login.subtitle}</p>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">
+            <label className="block text-xs font-semibold text-slate-600 mb-1.5">
               {t.login.email}
             </label>
             <input
@@ -49,12 +52,12 @@ export default function LoginPage() {
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-[#0B1F3A]"
+              className="w-full px-4 py-3 rounded-2xl border border-slate-200 bg-slate-50/50 text-sm focus:bg-white focus:outline-none focus:border-[#134486] transition"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">
+            <label className="block text-xs font-semibold text-slate-600 mb-1.5">
               {t.login.password}
             </label>
             <input
@@ -62,12 +65,12 @@ export default function LoginPage() {
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-[#0B1F3A]"
+              className="w-full px-4 py-3 rounded-2xl border border-slate-200 bg-slate-50/50 text-sm focus:bg-white focus:outline-none focus:border-[#134486] transition"
             />
           </div>
 
           {error && (
-            <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold">
+            <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
               {error}
             </div>
           )}
@@ -75,9 +78,9 @@ export default function LoginPage() {
           <button
             type="submit"
             disabled={submitting}
-            className="w-full inline-flex items-center justify-center gap-2 py-3 rounded-xl bg-[#0B1F3A] hover:bg-[#16355F] text-white font-bold text-sm transition"
+            className="w-full inline-flex items-center justify-center gap-2 py-3.5 rounded-2xl bg-[#0F2942] hover:bg-[#134486] text-white font-semibold text-sm shadow-sm transition disabled:opacity-50"
           >
-            <Lock className="w-4 h-4 text-[#E5C158]" />
+            <Lock className="w-4 h-4 text-[#E8B25D]" />
             <span>{t.login.signInBtn}</span>
           </button>
 
@@ -88,7 +91,7 @@ export default function LoginPage() {
                 signInDemo('admin');
                 router.push('/');
               }}
-              className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-xl bg-[#C9A227] hover:bg-[#E5C158] text-[#0B1F3A] font-bold text-sm transition"
+              className="w-full inline-flex items-center justify-center gap-2 py-3 rounded-2xl bg-[#EEF4FB] hover:bg-[#E1ECF8] text-[#134486] font-semibold text-sm transition"
             >
               <LogIn className="w-4 h-4" />
               <span>{t.login.demoBtn}</span>
