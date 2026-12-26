@@ -221,14 +221,16 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       sessionId: currentState.sessionId,
       data: {
         passportNumber: 'M12489031',
-        firstName: 'MOHAMED',
-        lastName: 'OULD AHMED',
+        firstName: 'METOU',
+        lastName: 'BOUH',
+        firstNameAr: 'متو',
+        lastNameAr: 'بوه',
         nationality: 'MRT',
-        birthDate: '1984-05-14',
+        birthDate: '1990-12-15',
         expiryDate: '2030-08-20',
-        gender: 'M',
+        gender: 'F',
         phone: '+22246123456',
-        email: 'mohamed.ahmed@example.com',
+        email: 'metou.bouh@example.com',
       },
     }).then((res) => sendResponse(res));
     return true;

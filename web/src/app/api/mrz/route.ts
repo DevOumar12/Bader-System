@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { GoogleGenAI } from '@google/genai';
 import { evaluatePassportExpiry, parseTd3MrzLines } from '@/lib/mrz';
+import { transliterateNameToArabic } from '@/lib/transliterate';
 
 export const runtime = 'nodejs';
 
@@ -10,6 +11,8 @@ interface GeminiMrzJson {
   passportNumber?: string;
   firstName?: string;
   lastName?: string;
+  firstNameAr?: string;
+  lastNameAr?: string;
   nationality?: string;
   birthDate?: string;
   expiryDate?: string;
@@ -41,6 +44,7 @@ export async function POST(req: NextRequest) {
 
     const prompt = `You are an expert ICAO 9303 Passport MRZ (TD3) extractor for an Umrah travel agency.
 Examine the passport bio-data page image and extract the exact two 44-character MRZ lines at the bottom, plus the structured fields.
+IMPORTANT: Also extract the Arabic first name and Arabic family/last name printed on the passport page (or if not printed in Arabic, provide an accurate Arabic transliteration suitable for the Saudi Nusuk Umrah portal).
 Return ONLY valid JSON matching this schema (no markdown fences, no commentary):
 {
   "line1": "44-char uppercase MRZ line 1 using < fillers",
@@ -48,6 +52,8 @@ Return ONLY valid JSON matching this schema (no markdown fences, no commentary):
   "passportNumber": "string",
   "firstName": "UPPERCASE GIVEN NAMES",
   "lastName": "UPPERCASE SURNAME",
+  "firstNameAr": "الاسم الأول بالعربي",
+  "lastNameAr": "اسم العائلة بالعربي",
   "nationality": "3-letter ICAO code e.g. MRT, MAR, SEN, SAU",
   "birthDate": "YYYY-MM-DD",
   "expiryDate": "YYYY-MM-DD",
@@ -87,16 +93,22 @@ Return ONLY valid JSON matching this schema (no markdown fences, no commentary):
     // Prefer deterministic ICAO TD3 parsing + check digit verification when MRZ lines are present
     if (extracted.line1 && extracted.line2 && extracted.line1.length >= 36 && extracted.line2.length >= 36) {
       const parsed = parseTd3MrzLines(extracted.line1, extracted.line2, 'gemini');
+      parsed.firstNameAr = extracted.firstNameAr?.trim() || transliterateNameToArabic(parsed.firstName);
+      parsed.lastNameAr = extracted.lastNameAr?.trim() || transliterateNameToArabic(parsed.lastName);
       return NextResponse.json({ result: parsed });
     }
 
     // Fallback to structured fields returned by Gemini if MRZ lines were partially obscured
     const expiryInfo = evaluatePassportExpiry(extracted.expiryDate || '');
+    const fn = (extracted.firstName || '').toUpperCase().trim();
+    const ln = (extracted.lastName || '').toUpperCase().trim();
     return NextResponse.json({
       result: {
         passportNumber: (extracted.passportNumber || '').toUpperCase().trim(),
-        firstName: (extracted.firstName || '').toUpperCase().trim(),
-        lastName: (extracted.lastName || '').toUpperCase().trim(),
+        firstName: fn,
+        lastName: ln,
+        firstNameAr: extracted.firstNameAr?.trim() || transliterateNameToArabic(fn),
+        lastNameAr: extracted.lastNameAr?.trim() || transliterateNameToArabic(ln),
         nationality: (extracted.nationality || '').toUpperCase().trim(),
         issuingState: (extracted.nationality || '').toUpperCase().trim(),
         birthDate: extracted.birthDate || '',

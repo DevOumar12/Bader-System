@@ -61,6 +61,8 @@ export interface MrzParsedResult {
   passportNumber: string;
   firstName: string;
   lastName: string;
+  firstNameAr?: string;
+  lastNameAr?: string;
   nationality: string;
   issuingState: string;
   birthDate: string; // YYYY-MM-DD
@@ -88,6 +90,8 @@ export interface NusukBroadcastPayload {
     passportNumber: string;
     firstName: string;
     lastName: string;
+    firstNameAr?: string;
+    lastNameAr?: string;
     nationality: string;
     birthDate: string; // YYYY-MM-DD
     expiryDate: string; // YYYY-MM-DD

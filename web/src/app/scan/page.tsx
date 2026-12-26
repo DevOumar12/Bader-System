@@ -24,6 +24,7 @@ import {
   extractTd3LinesFromText,
   parseTd3MrzLines,
 } from '@/lib/mrz';
+import { transliterateNameToArabic } from '@/lib/transliterate';
 import type { MrzParsedResult, NusukBroadcastPayload, UmrahPackage, WorkflowStatus } from '@/lib/types';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 
@@ -52,6 +53,8 @@ export default function ScanPage() {
   const [passportNumber, setPassportNumber] = useState('');
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
+  const [firstNameAr, setFirstNameAr] = useState('');
+  const [lastNameAr, setLastNameAr] = useState('');
   const [nationality, setNationality] = useState('MRT');
   const [birthDate, setBirthDate] = useState('');
   const [expiryDate, setExpiryDate] = useState('');
@@ -140,6 +143,8 @@ export default function ScanPage() {
     setPassportNumber(parsed.passportNumber);
     setFirstName(parsed.firstName);
     setLastName(parsed.lastName);
+    setFirstNameAr(parsed.firstNameAr || transliterateNameToArabic(parsed.firstName));
+    setLastNameAr(parsed.lastNameAr || transliterateNameToArabic(parsed.lastName));
     setNationality(parsed.nationality || 'MRT');
     setBirthDate(parsed.birthDate);
     setExpiryDate(parsed.expiryDate);
@@ -357,6 +362,8 @@ export default function ScanPage() {
           passportNumber: passportNumber.trim().toUpperCase(),
           firstName: firstName.trim().toUpperCase(),
           lastName: lastName.trim().toUpperCase(),
+          firstNameAr: firstNameAr.trim() || transliterateNameToArabic(firstName),
+          lastNameAr: lastNameAr.trim() || transliterateNameToArabic(lastName),
           nationality: nationality.trim().toUpperCase(),
           birthDate,
           expiryDate,
@@ -655,6 +662,51 @@ export default function ScanPage() {
                 onChange={(e) => setLastName(e.target.value.toUpperCase())}
                 className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-[#0B1F3A]"
               />
+            </div>
+
+            <div className="sm:col-span-2 grid sm:grid-cols-2 gap-4 p-3.5 rounded-2xl bg-[#EEF4FB]/70 border border-[#134486]/15">
+              <div className="sm:col-span-2 flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-[#134486]">
+                  الأسماء بالعربي لمنصة نسك • Noms en Arabe (Nusuk)
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFirstNameAr(transliterateNameToArabic(firstName));
+                    setLastNameAr(transliterateNameToArabic(lastName));
+                  }}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-[#134486]/20 text-[11px] font-bold text-[#134486] hover:bg-[#134486] hover:text-white transition"
+                >
+                  <Sparkles className="w-3 h-3" />
+                  <span>{t.scan.autoTranslateAr}</span>
+                </button>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  {t.scan.firstNameAr}
+                </label>
+                <input
+                  type="text"
+                  dir="rtl"
+                  value={firstNameAr}
+                  onChange={(e) => setFirstNameAr(e.target.value)}
+                  placeholder="مثال: متو / محمد"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-sm focus:outline-none focus:border-[#134486]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  {t.scan.lastNameAr}
+                </label>
+                <input
+                  type="text"
+                  dir="rtl"
+                  value={lastNameAr}
+                  onChange={(e) => setLastNameAr(e.target.value)}
+                  placeholder="مثال: بوه / ولد أحمد"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-sm focus:outline-none focus:border-[#134486]"
+                />
+              </div>
             </div>
 
             <div>
