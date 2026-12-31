@@ -12,6 +12,7 @@ interface CropRect {
 interface PreprocessOptions {
   targetWidth?: number;
   binarize?: boolean;
+  thresholdBias?: number;
   contrastBoost?: number;
 }
 
@@ -33,14 +34,19 @@ function preprocessCrop(
   crop: CropRect,
   options: PreprocessOptions = {}
 ): string {
-  const { targetWidth = 1600, binarize = false, contrastBoost = 1.35 } = options;
+  const {
+    targetWidth = 1600,
+    binarize = false,
+    thresholdBias = 0,
+    contrastBoost = 1.2,
+  } = options;
 
   const sx = Math.max(0, Math.floor(img.naturalWidth * crop.x));
   const sy = Math.max(0, Math.floor(img.naturalHeight * crop.y));
   const sw = Math.max(1, Math.floor(img.naturalWidth * crop.w));
   const sh = Math.max(1, Math.floor(img.naturalHeight * crop.h));
 
-  const scale = sw < targetWidth ? Math.min(2.5, targetWidth / sw) : targetWidth / sw;
+  const scale = sw < targetWidth ? Math.min(3.0, targetWidth / sw) : targetWidth / sw;
   const dw = Math.max(1, Math.round(sw * scale));
   const dh = Math.max(1, Math.round(sh * scale));
 
@@ -63,34 +69,34 @@ function preprocessCrop(
   let maxG = 0;
 
   for (let i = 0, p = 0; i < data.length; i += 4, p++) {
-    // Luminance grayscale
     const g = Math.round(0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]);
     grays[p] = g;
     if (g < minG) minG = g;
     if (g > maxG) maxG = g;
   }
 
-  // Contrast stretch + boost
   const range = Math.max(1, maxG - minG);
   const hist = new Uint32Array(256);
 
   for (let p = 0; p < pixelCount; p++) {
     let norm = ((grays[p] - minG) / range) * 255;
-    norm = (norm - 128) * contrastBoost + 128;
+    if (contrastBoost !== 1) {
+      norm = (norm - 128) * contrastBoost + 128;
+    }
     const clamped = norm < 0 ? 0 : norm > 255 ? 255 : Math.round(norm);
     grays[p] = clamped;
     hist[clamped]++;
   }
 
   if (binarize) {
-    // Otsu threshold to cleanly separate dark ink from passport background patterns
+    // Otsu threshold separates dark Arabic ink from pastel passport rosette patterns
     let sum = 0;
     for (let t = 0; t < 256; t++) sum += t * hist[t];
 
     let sumB = 0;
     let wB = 0;
     let maxVar = -1;
-    let threshold = 128;
+    let threshold = 135;
 
     for (let t = 0; t < 256; t++) {
       wB += hist[t];
@@ -107,8 +113,7 @@ function preprocessCrop(
       }
     }
 
-    // Slight bias toward darker ink so watermarks vanish
-    const adjustedThreshold = Math.max(40, Math.min(220, threshold - 8));
+    const adjustedThreshold = Math.max(55, Math.min(210, threshold + thresholdBias));
 
     for (let i = 0, p = 0; i < data.length; i += 4, p++) {
       const val = grays[p] < adjustedThreshold ? 0 : 255;
@@ -129,7 +134,7 @@ function preprocessCrop(
   return canvas.toDataURL('image/png');
 }
 
-// Common Arabic boilerplate/labels printed on Mauritanian & Arab passports
+// Common Arabic boilerplate/labels printed on Mauritanian & Arab passports (including common OCR variants)
 const ARABIC_BOILERPLATE_PATTERNS: RegExp[] = [
   /الجمهورية/,
   /الإسلامية/,
@@ -141,7 +146,6 @@ const ARABIC_BOILERPLATE_PATTERNS: RegExp[] = [
   /التونسية/,
   /الجزائرية/,
   /المصرية/,
-  /جواز\s*سفر/,
   /جواز/,
   /سفر/,
   /تاريخ/,
@@ -155,13 +159,21 @@ const ARABIC_BOILERPLATE_PATTERNS: RegExp[] = [
   /مكان/,
   /محل/,
   /الجنس/,
+  /انجنس/,
+  /امجن/,
   /النوع/,
   /الرمز/,
   /الرقم/,
   /رقم/,
   /الوطني/,
   /السلطة/,
+  /المدير/,
+  /العام/,
+  /للامن/,
+  /للأمن/,
   /التوقيع/,
+  /توقيع/,
+  /المعني/,
   /حامل/,
   /نواكشوط/,
   /انواكشوط/,
@@ -170,16 +182,24 @@ const ARABIC_BOILERPLATE_PATTERNS: RegExp[] = [
   /ذكر/,
   /أنثى/,
   /انثى/,
-  /شخصي/,
-  /عائلي/,
+  /^روت$/,
+  /^روات$/,
+  /^شخصي$/,
+  /^عائلي$/,
 ];
 
-const SURNAME_LABEL_RE = /(?:الاسم\s*العائلي|اسم\s*العائلة|اللقب|العائلي|النسب|الشهرة)/;
-const GIVEN_NAME_LABEL_RE = /(?:الاسم\s*الشخصي|الاسم\s*الأول|الاسم\s*الاول|الأسماء|الاسماء|الشخصي|الاسم)/;
+// Tolerant label regexes matching Mauritanian passport labels even with slight Tesseract Arabic OCR quirks
+// e.g. "الاسم العائلي" -> "الاسم العتلي" / "الاسم العاتلي" / "الاسم العاثلي" / "الام العتلى"
+const SURNAME_LABEL_RE =
+  /(?:(?:الاسم|الام)\s*(?:العائلي|العائلى|العاتلي|العاتلى|العاثلي|العتلي|العتلى|العقلي|العثلي)|اسم\s*العائلة|اللقب|العائلي|العتلي|العاتلي|النسب|الشهرة)/;
+
+// e.g. "الاسم الشخصي" -> "الاسم الشخصى" / "الام الشخصى" / "الاسم الشخصمى"
+const GIVEN_NAME_LABEL_RE =
+  /(?:(?:الاسم|الام)\s*(?:الشخصي|الشخصى|الشخصمى|الشخص|الأول|الاول)|الأسماء|الاسماء|الشخصي|الشخصى)/;
+
 const FULL_NAME_LABEL_RE = /(?:الاسم\s*الكامل|الاسم\s*واللقب|الاسم\s*الثلاثي|الاسم\s*الرباعي)/;
 
 function cleanArabicLine(line: string): string {
-  // Keep only Arabic letters and spaces
   return line
     .replace(/[^\u0600-\u06FF\s]/g, ' ')
     .replace(/[\u064B-\u065F\u0670\u0640]/g, '') // strip diacritics & tatweel
@@ -188,24 +208,28 @@ function cleanArabicLine(line: string): string {
     .trim();
 }
 
-function isBoilerplateOnly(text: string): boolean {
-  if (!text || text.length < 2) return true;
-  const words = text.split(/\s+/).filter((w) => w.length >= 2);
-  if (words.length === 0) return true;
-  const nonBoilerplate = words.filter(
-    (w) => !ARABIC_BOILERPLATE_PATTERNS.some((re) => re.test(w))
-  );
-  return nonBoilerplate.length === 0;
-}
-
-function stripLabelsFromValue(text: string): string {
-  return text
-    .replace(
-      /(?:الاسم\s*العائلي|اسم\s*العائلة|الاسم\s*الشخصي|الاسم\s*الأول|الاسم\s*الاول|الاسم\s*الكامل|الاسم\s*واللقب|اللقب|النسب|الشهرة|الأسماء|الاسماء|الاسم)/g,
-      ' '
-    )
+function cleanArabicNameValue(raw: string): string {
+  const stripped = raw
+    .replace(SURNAME_LABEL_RE, ' ')
+    .replace(GIVEN_NAME_LABEL_RE, ' ')
+    .replace(FULL_NAME_LABEL_RE, ' ')
+    .replace(/\b(?:روت|روات|انجنس|امجن|الجنس|سيد)\b/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+
+  // Drop stray single-letter OCR artifacts (like "ض", "د", "ع") while keeping real 2+ letter Arabic words
+  const words = stripped
+    .split(/\s+/)
+    .filter((w) => w.length >= 2 && !ARABIC_BOILERPLATE_PATTERNS.some((re) => re.test(w)));
+
+  // Rejoin split "ابر اهيم" -> "ابراهيم" (very common Tesseract Arabic split after ر/د/ذ/ز/و/أ)
+  const joined = words.join(' ').replace(/\bابر\s+اهيم\b/g, 'ابراهيم');
+  return joined.trim();
+}
+
+function isBoilerplateOnly(text: string): boolean {
+  const cleaned = cleanArabicNameValue(text);
+  return cleaned.length < 2;
 }
 
 export interface ArabicVizExtraction {
@@ -233,12 +257,13 @@ export function parseArabicPassportText(rawArabicText: string): ArabicVizExtract
 
     // 1. Full name label
     if (!firstNameAr && !lastNameAr && FULL_NAME_LABEL_RE.test(line)) {
-      const sameLineVal = stripLabelsFromValue(line);
-      const val = !isBoilerplateOnly(sameLineVal)
-        ? sameLineVal
-        : !isBoilerplateOnly(nextLine)
-          ? stripLabelsFromValue(nextLine)
-          : '';
+      const sameLineVal = cleanArabicNameValue(line);
+      const val =
+        sameLineVal.length >= 2
+          ? sameLineVal
+          : !isBoilerplateOnly(nextLine)
+            ? cleanArabicNameValue(nextLine)
+            : '';
       if (val) {
         const parts = val.split(/\s+/);
         if (parts.length >= 2) {
@@ -251,24 +276,33 @@ export function parseArabicPassportText(rawArabicText: string): ArabicVizExtract
       continue;
     }
 
-    // 2. Surname label
+    // 2. Surname label (الاسم العائلي / اللقب)
     if (!lastNameAr && SURNAME_LABEL_RE.test(line)) {
-      const sameLineVal = stripLabelsFromValue(line);
-      if (!isBoilerplateOnly(sameLineVal)) {
-        lastNameAr = sameLineVal;
-      } else if (nextLine && !isBoilerplateOnly(nextLine) && !GIVEN_NAME_LABEL_RE.test(nextLine)) {
-        lastNameAr = stripLabelsFromValue(nextLine);
+      // Look at next 1-2 lines first (Mauritanian passports print the value right below the label)
+      const next1 = cleanArabicNameValue(nextLine);
+      const next2 = cleanArabicNameValue(rawLines[i + 2] || '');
+      if (next1 && !GIVEN_NAME_LABEL_RE.test(nextLine)) {
+        lastNameAr = next1;
+      } else if (next2 && !GIVEN_NAME_LABEL_RE.test(rawLines[i + 2] || '')) {
+        lastNameAr = next2;
+      } else {
+        const sameLineVal = cleanArabicNameValue(line);
+        if (sameLineVal) lastNameAr = sameLineVal;
       }
       continue;
     }
 
-    // 3. Given name label
+    // 3. Given name label (الاسم الشخصي / الاسم الأول)
     if (!firstNameAr && GIVEN_NAME_LABEL_RE.test(line)) {
-      const sameLineVal = stripLabelsFromValue(line);
-      if (!isBoilerplateOnly(sameLineVal)) {
-        firstNameAr = sameLineVal;
-      } else if (nextLine && !isBoilerplateOnly(nextLine) && !SURNAME_LABEL_RE.test(nextLine)) {
-        firstNameAr = stripLabelsFromValue(nextLine);
+      const next1 = cleanArabicNameValue(nextLine);
+      const next2 = cleanArabicNameValue(rawLines[i + 2] || '');
+      if (next1 && !SURNAME_LABEL_RE.test(nextLine)) {
+        firstNameAr = next1;
+      } else if (next2 && !SURNAME_LABEL_RE.test(rawLines[i + 2] || '')) {
+        firstNameAr = next2;
+      } else {
+        const sameLineVal = cleanArabicNameValue(line);
+        if (sameLineVal) firstNameAr = sameLineVal;
       }
     }
   }
@@ -277,24 +311,17 @@ export function parseArabicPassportText(rawArabicText: string): ArabicVizExtract
   const candidates: string[] = [];
   const seen = new Set<string>();
   for (const line of rawLines) {
-    const cleaned = stripLabelsFromValue(line);
-    if (!cleaned || cleaned.length < 2 || isBoilerplateOnly(cleaned)) continue;
-    // Remove single-letter noise tokens
-    const filtered = cleaned
-      .split(/\s+/)
-      .filter((w) => w.length >= 2 && !ARABIC_BOILERPLATE_PATTERNS.some((re) => re.test(w)))
-      .join(' ')
-      .trim();
+    if (SURNAME_LABEL_RE.test(line) && !cleanArabicNameValue(line)) continue;
+    if (GIVEN_NAME_LABEL_RE.test(line) && !cleanArabicNameValue(line)) continue;
+    const filtered = cleanArabicNameValue(line);
     if (filtered.length >= 2 && !seen.has(filtered)) {
       seen.add(filtered);
       candidates.push(filtered);
     }
   }
 
-  // If labels were missed by OCR (very common when small labels blur),
-  // use the top 1-2 clean Arabic lines from the name region as surname / given name
+  // Fallback if labels were missed: on Mauritanian passports, Surname is printed above Given Name
   if (!lastNameAr && !firstNameAr && candidates.length >= 2) {
-    // On Mauritanian & Maghrebi passports, Surname (اللقب) is printed above Given Name (الاسم)
     lastNameAr = candidates[0];
     firstNameAr = candidates[1];
   } else if (!firstNameAr && !lastNameAr && candidates.length === 1) {
@@ -311,9 +338,9 @@ export function parseArabicPassportText(rawArabicText: string): ArabicVizExtract
 }
 
 /**
- * Full-page offline Passport OCR using Tesseract.js:
- * 1. Crops & preprocesses the bottom MRZ strip for accurate ICAO TD3 extraction (eng).
- * 2. Crops & preprocesses the upper Visual Inspection Zone (VIZ) for printed Arabic names (ara).
+ * Full-page offline Passport OCR using Tesseract.js (tuned for Mauritanian & Arab passports):
+ * 1. Crops & normalizes the bottom MRZ strip (grayscale, no destructive binarization) for accurate ICAO TD3 extraction.
+ * 2. Crops & Otsu-binarizes the top-right Arabic name column (الاسم العائلي / الاسم الشخصي) to extract the exact printed Arabic name.
  */
 export async function runLocalPassportOcr(
   dataUrl: string,
@@ -322,11 +349,11 @@ export async function runLocalPassportOcr(
   const img = await loadImage(dataUrl);
   const { createWorker, PSM } = await import('tesseract.js');
 
-  // --- PASS 1: MRZ extraction (cropped & preprocessed bottom strip first) ---
+  // --- PASS 1: MRZ extraction (grayscale normalized works best with Tesseract LSTM) ---
   onProgress?.('mrz');
-  const mrzCrops: Array<{ rect: CropRect; binarize: boolean }> = [
-    { rect: { x: 0.0, y: 0.68, w: 1.0, h: 0.32 }, binarize: true },
-    { rect: { x: 0.0, y: 0.56, w: 1.0, h: 0.44 }, binarize: false },
+  const mrzAttempts: Array<{ rect: CropRect; binarize: boolean }> = [
+    { rect: { x: 0.0, y: 0.75, w: 1.0, h: 0.25 }, binarize: false },
+    { rect: { x: 0.0, y: 0.62, w: 1.0, h: 0.38 }, binarize: false },
     { rect: { x: 0.0, y: 0.0, w: 1.0, h: 1.0 }, binarize: false },
   ];
 
@@ -338,11 +365,11 @@ export async function runLocalPassportOcr(
       tessedit_pageseg_mode: PSM.SINGLE_BLOCK,
     });
 
-    for (const attempt of mrzCrops) {
+    for (const attempt of mrzAttempts) {
       const processedUrl = preprocessCrop(img, attempt.rect, {
-        targetWidth: 1800,
+        targetWidth: 2000,
         binarize: attempt.binarize,
-        contrastBoost: attempt.binarize ? 1.5 : 1.3,
+        contrastBoost: 1.15,
       });
 
       const {
@@ -362,27 +389,56 @@ export async function runLocalPassportOcr(
     await engWorker.terminate();
   }
 
-  // --- PASS 2: Printed Arabic Name extraction from upper VIZ ---
+  // --- PASS 2: Printed Arabic Name extraction ---
+  // Priority 1: Mauritanian passport top-right Arabic column (الاسم العائلي / الاسم الشخصي)
+  // Priority 2: Wider upper-right zone (handles photos with extra margins or other Arab passports)
   onProgress?.('arabic');
   let arabicViz: ArabicVizExtraction = { firstNameAr: '', lastNameAr: '', candidates: [] };
 
   try {
-    // Upper 72% of the passport page (right/center area + full upper width to cover all layouts)
-    const vizUrl = preprocessCrop(
-      img,
-      { x: 0.22, y: 0.06, w: 0.78, h: 0.68 },
-      { targetWidth: 1600, binarize: false, contrastBoost: 1.35 }
-    );
-
     const araWorker = await createWorker('ara');
     try {
       await araWorker.setParameters({
-        tessedit_pageseg_mode: PSM.SPARSE_TEXT,
+        tessedit_pageseg_mode: PSM.SINGLE_BLOCK,
       });
-      const {
-        data: { text: araText },
-      } = await araWorker.recognize(vizUrl);
-      arabicViz = parseArabicPassportText(araText);
+
+      const arabicAttempts: Array<{ rect: CropRect; binarize: boolean; thresholdBias: number }> = [
+        // Exact Mauritanian passport top-right Arabic column
+        { rect: { x: 0.68, y: 0.13, w: 0.32, h: 0.21 }, binarize: true, thresholdBias: 8 },
+        // Slightly wider/taller for photos with margins around the passport
+        { rect: { x: 0.55, y: 0.10, w: 0.45, h: 0.34 }, binarize: true, thresholdBias: 5 },
+      ];
+
+      for (const attempt of arabicAttempts) {
+        const vizUrl = preprocessCrop(img, attempt.rect, {
+          targetWidth: 1100,
+          binarize: attempt.binarize,
+          thresholdBias: attempt.thresholdBias,
+          contrastBoost: 1.2,
+        });
+
+        const {
+          data: { text: araText },
+        } = await araWorker.recognize(vizUrl);
+
+        const parsed = parseArabicPassportText(araText);
+        if (parsed.firstNameAr && parsed.lastNameAr) {
+          arabicViz = parsed;
+          break;
+        }
+        // Keep best partial result
+        if (
+          (parsed.firstNameAr || parsed.lastNameAr) &&
+          !(arabicViz.firstNameAr || arabicViz.lastNameAr)
+        ) {
+          arabicViz = parsed;
+        } else if (parsed.candidates.length > arabicViz.candidates.length) {
+          arabicViz = {
+            ...arabicViz,
+            candidates: Array.from(new Set([...arabicViz.candidates, ...parsed.candidates])).slice(0, 8),
+          };
+        }
+      }
     } finally {
       await araWorker.terminate();
     }
@@ -404,7 +460,6 @@ export async function runLocalPassportOcr(
     };
   }
 
-  // Even if MRZ lines were unreadable, return the printed Arabic name if we found it!
   if (hasPrintedArabic || arabicViz.candidates.length > 0) {
     const expiryInfo = evaluatePassportExpiry('');
     return {

@@ -47,8 +47,12 @@ export async function POST(req: NextRequest) {
 Read the ENTIRE passport bio-data page (Visual Inspection Zone + MRZ) even if the photo is tilted, rotated, or has glare — NEVER rely only on the MRZ lines!
 
 CRITICAL PRIORITY — ARABIC NAME:
-1. Carefully inspect the upper/right Visual Inspection Zone (VIZ) for the **printed Arabic name** (e.g. "اللقب / الاسم العائلي / النسب" for lastNameAr, and "الاسم الشخصي / الاسم / الأسماء" for firstNameAr, or a single Arabic full-name field split into firstNameAr and lastNameAr).
-2. Copy the EXACT printed Arabic spelling from the passport into "firstNameAr" and "lastNameAr", and set "arabicPrintedOnPassport": true.
+1. Carefully inspect the Visual Inspection Zone (VIZ) for the **printed Arabic name**.
+   - On Mauritanian passports (الجمهورية الإسلامية الموريتانية), look in the **TOP-RIGHT column** directly below "رقم الجواز" (Passport No.):
+     • "الاسم العائلي" → lastNameAr (e.g. "ابراهيم")
+     • "الاسم الشخصي" → firstNameAr (e.g. "عمار")
+   - On other Arab/Maghrebi passports, look for "اللقب / الاسم العائلي / النسب" (lastNameAr) and "الاسم الشخصي / الاسم / الأسماء" (firstNameAr).
+2. ALWAYS copy the EXACT printed Arabic spelling from the passport into "firstNameAr" and "lastNameAr", even when it differs from the Latin transliteration (for example, Latin "Oumar" may be printed in Arabic as "عمار" or "عمر" — always trust the printed Arabic!). Set "arabicPrintedOnPassport": true.
 3. ONLY if the passport has NO Arabic text printed on it at all, provide an accurate Arabic transliteration suitable for the Saudi Nusuk portal and set "arabicPrintedOnPassport": false.
 
 OTHER FIELDS:

@@ -543,16 +543,15 @@ export default function ScanPage() {
           {cameraOpen && (
             <div className="relative rounded-xl overflow-hidden bg-black aspect-[4/3]">
               <video ref={videoRef} playsInline muted className="w-full h-full object-cover" />
-              {/* Full passport bio-data page alignment frame (Arabic VIZ + MRZ) */}
+              {/* Full Mauritanian passport bio-data page alignment frame (Photo | Latin | Arabic Name | MRZ) */}
               <div className="pointer-events-none absolute inset-3 bottom-14 border-2 border-[#E5C158] rounded-xl bg-[#E5C158]/5 flex flex-col justify-between p-2">
                 <div className="flex items-start justify-between gap-2">
                   <div className="w-16 h-20 border border-dashed border-white/60 rounded bg-black/30 flex items-center justify-center text-[9px] text-white/80 text-center">
                     صورة
                   </div>
-                  <div className="flex-1 text-right">
-                    <span className="inline-block text-[10px] font-bold text-[#E5C158] bg-black/65 px-2 py-0.5 rounded">
-                      ضع صفحة الجواز كاملة (الاسم العربي + البيانات)
-                    </span>
+                  <div className="w-28 border border-emerald-400/90 rounded bg-emerald-500/15 px-1.5 py-1 text-right">
+                    <div className="text-[9px] font-bold text-emerald-300">الاسم العائلي</div>
+                    <div className="text-[9px] font-bold text-emerald-300">الاسم الشخصي</div>
                   </div>
                 </div>
                 <div className="h-9 border border-dashed border-[#E5C158]/80 rounded bg-black/35 flex items-center justify-center">
