@@ -14,9 +14,58 @@ import {
   LogIn,
   X,
   Menu,
+  ArrowLeftRight,
+  Radio,
 } from 'lucide-react';
 import { useLanguage } from './LanguageProvider';
 import { useAuth } from './AuthProvider';
+
+function CurrencyExchangeIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 28 28"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.9"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+    >
+      <circle cx="14" cy="14" r="6.5" />
+      <path d="M14 10.6v6.8" />
+      <path d="M16 12.2c0-1-1-1.5-2-1.5s-2 .5-2 1.5c0 1.8 4 1.2 4 3.1 0 1-1 1.6-2 1.6s-2-.6-2-1.6" />
+      <path d="M5.2 10.5A9.5 9.5 0 0 1 19 5.9" />
+      <path d="M4.6 8.2l.6 2.5 2.5-.6" />
+      <path d="M22.8 17.5A9.5 9.5 0 0 1 9 22.1" />
+      <path d="M23.4 19.8l-.6-2.5-2.5.6" />
+    </svg>
+  );
+}
+
+function FlightRadarIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 28 28"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+    >
+      <circle cx="15" cy="15.5" r="7.5" />
+      <ellipse cx="15" cy="15.5" rx="3.4" ry="7.5" />
+      <path d="M7.8 15.5h14.4" />
+      <path d="M9.5 11.5h11" />
+      <path d="M9.5 19.5h11" />
+      <path
+        d="M5.2 6.8l3.6 1.7 3.4-2.1 1 .8-2.3 3.2 2.8 1.4-.6 1.1-3.3-.9-1.9 2.3-.9-.5.9-2.7-3.4-1.3.7-1 2.6.3 1-1.9-3.6-1.4z"
+        fill="currentColor"
+        stroke="none"
+      />
+    </svg>
+  );
+}
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -24,14 +73,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { user, isDemoMode, signOut } = useAuth();
   const [drawerOpen, setDrawerOpen] = useState(false);
 
-  // Allow the home page hamburger button to open this navigation drawer
   useEffect(() => {
     const handleOpenDrawer = () => setDrawerOpen(true);
     window.addEventListener('abk-open-drawer', handleOpenDrawer);
     return () => window.removeEventListener('abk-open-drawer', handleOpenDrawer);
   }, []);
 
-  // Close drawer on route change
   useEffect(() => {
     setDrawerOpen(false);
   }, [pathname]);
@@ -42,17 +89,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const isHome = pathname === '/';
 
-  const navItems = [
-    { href: '/', label: t.nav.dashboard, shortAr: 'الرئيسية', shortFr: 'Accueil', icon: Home },
-    { href: '/pilgrims', label: t.nav.pilgrims, shortAr: 'المعتمرين', shortFr: 'Pèlerins', icon: Users },
-    { href: '/scan', label: t.nav.scan, shortAr: 'مسح', shortFr: 'Scan', icon: ScanLine, isCenter: true },
-    { href: '/packages', label: t.nav.packages, shortAr: 'الباقات', shortFr: 'Packs', icon: Plane },
-    { href: '/logs', label: t.nav.logs, shortAr: 'السجل', shortFr: 'Journal', icon: ReceiptText },
+  const menuNavItems = [
+    { href: '/', label: t.nav.dashboard, icon: Home },
+    { href: '/scan', label: t.nav.scan, icon: ScanLine },
+    { href: '/pilgrims', label: t.nav.pilgrims, icon: Users },
+    { href: '/packages', label: t.nav.packages, icon: Plane },
+    { href: '/exchange', label: lang === 'ar' ? 'تحويل العملات' : 'Taux de Change', icon: ArrowLeftRight },
+    { href: '/flights', label: lang === 'ar' ? 'رادار الرحلات' : 'Radar Vols', icon: Radio },
+    { href: '/logs', label: t.nav.logs, icon: ReceiptText },
   ];
 
   return (
     <div className={`min-h-screen flex flex-col md:flex-row ${isHome ? 'bg-white' : 'bg-[#F6F9FC]'} text-[#0B497D]`}>
-      {/* Refined Desktop Sidebar */}
+      {/* Desktop Sidebar */}
       <aside className="hidden md:flex md:w-68 md:flex-col bg-white border-e border-slate-200/70 shadow-[4px_0_24px_rgba(11,73,125,0.03)] shrink-0 z-20">
         <div className="p-5 flex items-center gap-3 border-b border-slate-100">
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -69,15 +118,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </div>
 
-        <nav className="flex-1 px-3.5 py-4 space-y-1.5">
-          {navItems.map((item) => {
+        <nav className="flex-1 px-3.5 py-4 space-y-1.5 overflow-y-auto">
+          {menuNavItems.map((item) => {
             const Icon = item.icon;
             const active = pathname === item.href;
             return (
               <Link
                 key={item.href}
                 href={item.href}
-                className={`group relative flex items-center gap-3 px-4 py-3 rounded-2xl text-sm transition-all ${
+                className={`group flex items-center gap-3 px-4 py-3 rounded-2xl text-sm transition-all ${
                   active
                     ? 'bg-gradient-to-l from-[#0B497D] to-[#135591] text-white font-bold shadow-[0_8px_20px_rgba(11,73,125,0.18)]'
                     : 'text-slate-600 hover:bg-[#F1F6FB] hover:text-[#0B497D] font-semibold'
@@ -165,8 +214,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </button>
             </div>
 
-            <nav className="flex-1 p-3.5 space-y-1.5">
-              {navItems.map((item) => {
+            <nav className="flex-1 p-3.5 space-y-1.5 overflow-y-auto">
+              {menuNavItems.map((item) => {
                 const Icon = item.icon;
                 const active = pathname === item.href;
                 return (
@@ -287,68 +336,80 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </main>
       </div>
 
-      {/* Premium Floating Mobile Bottom Navbar with Elevated Center Scan Action */}
-      <div className="md:hidden fixed bottom-4 inset-x-4 z-40 flex justify-center pointer-events-none">
-        <nav className="pointer-events-auto w-full max-w-md bg-white/95 backdrop-blur-xl border border-slate-200/80 rounded-[28px] shadow-[0_14px_38px_rgba(11,73,125,0.14)] px-2.5 py-2 grid grid-cols-5 items-end">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const active = pathname === item.href;
-            const shortLabel = lang === 'ar' ? item.shortAr : item.shortFr;
+      {/* Floating 3-Icon Mobile Bottom Navbar: Home | Exchange Rate | Flight Radar */}
+      <div className="md:hidden fixed bottom-4 inset-x-5 z-40 flex justify-center pointer-events-none">
+        <nav className="pointer-events-auto w-full max-w-sm bg-white/95 backdrop-blur-xl border border-slate-200/80 rounded-full shadow-[0_14px_38px_rgba(11,73,125,0.14)] px-5 py-2 grid grid-cols-3 items-center gap-2">
+          {/* 1. Home */}
+          <Link
+            href="/"
+            aria-label={t.nav.dashboard}
+            className="flex flex-col items-center justify-center py-0.5 active:scale-95 transition"
+          >
+            <span
+              className={`w-12 h-9 rounded-2xl flex items-center justify-center transition-all ${
+                pathname === '/'
+                  ? 'bg-[#FCECD7] text-[#D98B1F] shadow-2xs ring-1 ring-[#E6A23C]/25'
+                  : 'text-[#0B497D]/75 hover:text-[#0B497D]'
+              }`}
+            >
+              <Home className="w-5 h-5" strokeWidth={pathname === '/' ? 2.3 : 1.9} />
+            </span>
+            <span
+              className={`mt-1 text-[10px] leading-none ${
+                pathname === '/' ? 'font-extrabold text-[#0B497D]' : 'font-semibold text-slate-400'
+              }`}
+            >
+              {lang === 'ar' ? 'الرئيسية' : 'Accueil'}
+            </span>
+          </Link>
 
-            if (item.isCenter) {
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  aria-label={item.label}
-                  className="flex flex-col items-center justify-center -mt-7 group"
-                >
-                  <span
-                    className={`w-14 h-14 rounded-2xl flex items-center justify-center ring-4 ring-white shadow-[0_10px_24px_rgba(11,73,125,0.34)] transition-all duration-200 group-active:scale-95 ${
-                      active
-                        ? 'bg-gradient-to-br from-[#C82A5B] to-[#0B497D] text-white scale-105'
-                        : 'bg-gradient-to-br from-[#0B497D] via-[#0E548E] to-[#135C9B] text-[#E6A23C] group-hover:scale-105'
-                    }`}
-                  >
-                    <Icon className="w-6 h-6" strokeWidth={2.2} />
-                  </span>
-                  <span
-                    className={`mt-1 text-[10px] font-extrabold leading-none ${
-                      active ? 'text-[#C82A5B]' : 'text-[#0B497D]'
-                    }`}
-                  >
-                    {shortLabel}
-                  </span>
-                </Link>
-              );
-            }
+          {/* 2. Currency Exchange (ExchangeRate API) */}
+          <Link
+            href="/exchange"
+            aria-label={lang === 'ar' ? 'تحويل العملات' : 'Taux de Change'}
+            className="flex flex-col items-center justify-center py-0.5 active:scale-95 transition"
+          >
+            <span
+              className={`w-12 h-9 rounded-2xl flex items-center justify-center transition-all ${
+                pathname === '/exchange'
+                  ? 'bg-[#FCECD7] text-[#D98B1F] shadow-2xs ring-1 ring-[#E6A23C]/25'
+                  : 'text-[#0B497D]/75 hover:text-[#0B497D]'
+              }`}
+            >
+              <CurrencyExchangeIcon className="w-6 h-6" />
+            </span>
+            <span
+              className={`mt-1 text-[10px] leading-none ${
+                pathname === '/exchange' ? 'font-extrabold text-[#0B497D]' : 'font-semibold text-slate-400'
+              }`}
+            >
+              {lang === 'ar' ? 'العملات' : 'Devises'}
+            </span>
+          </Link>
 
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                aria-label={item.label}
-                className="flex flex-col items-center justify-center py-1 rounded-2xl transition-all active:scale-95"
-              >
-                <span
-                  className={`w-10 h-8 rounded-xl flex items-center justify-center transition-all ${
-                    active
-                      ? 'bg-[#FCECD7] text-[#D98B1F] shadow-2xs'
-                      : 'text-[#0B497D]/70 hover:text-[#0B497D]'
-                  }`}
-                >
-                  <Icon className="w-[20px] h-[20px]" strokeWidth={active ? 2.3 : 1.9} />
-                </span>
-                <span
-                  className={`mt-1 text-[10px] leading-none truncate max-w-full ${
-                    active ? 'font-extrabold text-[#0B497D]' : 'font-semibold text-slate-400'
-                  }`}
-                >
-                  {shortLabel}
-                </span>
-              </Link>
-            );
-          })}
+          {/* 3. Flight Radar (Aviationstack API) */}
+          <Link
+            href="/flights"
+            aria-label={lang === 'ar' ? 'رادار الرحلات' : 'Radar Vols'}
+            className="flex flex-col items-center justify-center py-0.5 active:scale-95 transition"
+          >
+            <span
+              className={`w-12 h-9 rounded-2xl flex items-center justify-center transition-all ${
+                pathname === '/flights'
+                  ? 'bg-[#FCECD7] text-[#D98B1F] shadow-2xs ring-1 ring-[#E6A23C]/25'
+                  : 'text-[#0B497D]/75 hover:text-[#0B497D]'
+              }`}
+            >
+              <FlightRadarIcon className="w-6 h-6" />
+            </span>
+            <span
+              className={`mt-1 text-[10px] leading-none ${
+                pathname === '/flights' ? 'font-extrabold text-[#0B497D]' : 'font-semibold text-slate-400'
+              }`}
+            >
+              {lang === 'ar' ? 'الرحلات' : 'Radar Vols'}
+            </span>
+          </Link>
         </nav>
       </div>
     </div>
