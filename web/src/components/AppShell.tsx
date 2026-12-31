@@ -16,6 +16,7 @@ import {
   Menu,
   ArrowLeftRight,
   Radio,
+  Settings,
 } from 'lucide-react';
 import { useLanguage } from './LanguageProvider';
 import { useAuth } from './AuthProvider';
@@ -90,7 +91,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const isHome = pathname === '/';
   const isCleanHeaderPage =
     isHome ||
-    ['/pilgrims', '/visas', '/pending', '/invoices', '/tickets', '/debts'].includes(pathname);
+    ['/scan', '/settings', '/pilgrims', '/visas', '/pending', '/invoices', '/tickets', '/debts'].includes(pathname);
 
   const menuNavItems = [
     { href: '/', label: t.nav.dashboard, icon: Home },
@@ -100,6 +101,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     { href: '/exchange', label: lang === 'ar' ? 'تحويل العملات' : 'Taux de Change', icon: ArrowLeftRight },
     { href: '/flights', label: lang === 'ar' ? 'الرحلات الجوية' : 'Vols', icon: Radio },
     { href: '/logs', label: t.nav.logs, icon: ReceiptText },
+    { href: '/settings', label: lang === 'ar' ? 'الإعدادات' : 'Paramètres', icon: Settings },
   ];
 
   return (

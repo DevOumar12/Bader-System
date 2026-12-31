@@ -1,22 +1,24 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import {
   Camera,
   Upload,
-  QrCode,
   Send,
   Save,
   CheckCircle2,
   AlertTriangle,
   Sparkles,
   Wifi,
-  WifiOff,
+  Settings,
   Loader2,
   X,
+  ChevronRight,
+  ChevronLeft,
+  RotateCcw,
 } from 'lucide-react';
 import { useLanguage } from '@/components/LanguageProvider';
-import { QRScannerModal } from '@/components/QRScannerModal';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { demoStore } from '@/lib/demo-store';
 import {
@@ -29,13 +31,12 @@ import type { MrzParsedResult, NusukBroadcastPayload, UmrahPackage, WorkflowStat
 import type { RealtimeChannel } from '@supabase/supabase-js';
 
 export default function ScanPage() {
-  const { t } = useLanguage();
+  const { t, lang, dir } = useLanguage();
+  const BackChevron = dir === 'rtl' ? ChevronRight : ChevronLeft;
 
-  // QR Session Pairing state
+  // Browser pairing state (managed in /settings, read automatically here)
   const [sessionId, setSessionId] = useState('');
-  const [sessionInput, setSessionInput] = useState('');
   const [channelReady, setChannelReady] = useState(false);
-  const [qrModalOpen, setQrModalOpen] = useState(false);
   const channelRef = useRef<RealtimeChannel | null>(null);
 
   // Camera & OCR state
@@ -68,12 +69,10 @@ export default function ScanPage() {
   const [sendingNusuk, setSendingNusuk] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
-  // Load Umrah packages + saved session_id
   useEffect(() => {
     const savedSession = window.localStorage.getItem('abk_nusuk_session_id');
     if (savedSession) {
       setSessionId(savedSession);
-      setSessionInput(savedSession);
     }
 
     async function loadPackages() {
@@ -91,16 +90,14 @@ export default function ScanPage() {
     loadPackages();
   }, []);
 
-  // Join Supabase Realtime Broadcast channel `nusuk-scan-{session_id}`
   useEffect(() => {
     const supabase = getSupabaseBrowserClient();
     if (!sessionId || !supabase) {
-      setChannelReady(Boolean(sessionId)); // In demo mode, mark paired locally
+      setChannelReady(Boolean(sessionId));
       return;
     }
 
-    const channelName = `nusuk-scan-${sessionId}`;
-    const channel = supabase.channel(channelName, {
+    const channel = supabase.channel(`nusuk-scan-${sessionId}`, {
       config: { broadcast: { self: false, ack: true } },
     });
 
@@ -117,26 +114,29 @@ export default function ScanPage() {
     };
   }, [sessionId]);
 
-  // Clean up camera stream on unmount
   useEffect(() => {
     return () => {
       streamRef.current?.getTracks().forEach((tr) => tr.stop());
     };
   }, []);
 
-  const connectSession = (id: string) => {
-    const trimmed = id.trim().replace(/^nusuk-scan-/, '');
-    if (!trimmed) return;
-    setSessionId(trimmed);
-    setSessionInput(trimmed);
-    window.localStorage.setItem('abk_nusuk_session_id', trimmed);
-  };
-
-  const disconnectSession = () => {
-    setSessionId('');
-    setSessionInput('');
-    setChannelReady(false);
-    window.localStorage.removeItem('abk_nusuk_session_id');
+  const resetForm = () => {
+    setPreviewUrl(null);
+    setMrzResult(null);
+    setOcrNotice(null);
+    setFeedback(null);
+    setPassportNumber('');
+    setFirstName('');
+    setLastName('');
+    setFirstNameAr('');
+    setLastNameAr('');
+    setNationality('MRT');
+    setBirthDate('');
+    setExpiryDate('');
+    setGender('M');
+    setPhone('+222');
+    setEmail('');
+    setPackageId('');
   };
 
   const applyParsedMrz = (parsed: MrzParsedResult) => {
@@ -180,7 +180,6 @@ export default function ScanPage() {
     setOcrNotice(null);
     setOcrStatus('gemini');
 
-    // 1. Primary: Google Gemini 2.5 Flash full-page passport vision (VIZ + Arabic + MRZ)
     try {
       const res = await fetch('/api/mrz', {
         method: 'POST',
@@ -197,19 +196,18 @@ export default function ScanPage() {
         }
       } else {
         const errJson = (await res.json().catch(() => ({}))) as { error?: string };
-        if (errJson.error === 'GEMINI_API_KEY_NOT_CONFIGURED') {
+        if (errJson.error && errJson.error !== 'GEMINI_API_KEY_NOT_CONFIGURED') {
           setOcrNotice(
-            'ملاحظة: مفتاح GEMINI_API_KEY غير مضاف في Vercel — تم استخدام القراءة المحلية (Tesseract). أضف مفتاح Gemini للحصول على قراءة كاملة لصفحة الجواز والاسم العربي بدقة 99%.'
+            lang === 'ar'
+              ? 'تم استخدام القراءة المحلية — يرجى مراجعة البيانات المستخرجة.'
+              : 'Lecture locale utilisée — veuillez vérifier les champs.'
           );
-        } else if (errJson.error) {
-          setOcrNotice(`تعذّر استخدام Gemini (${errJson.error}) — تم التحويل للقراءة المحلية.`);
         }
       }
     } catch {
-      // Fall through to offline Tesseract.js fallback
+      // Fall through to local OCR
     }
 
-    // 2. Offline Fallback: Full-page Tesseract.js (Preprocessed MRZ + Arabic VIZ)
     try {
       setOcrStatus('tesseract');
       const parsed = await runLocalPassportOcr(dataUrl, (stage) => {
@@ -227,7 +225,7 @@ export default function ScanPage() {
       } else {
         setFeedback({
           type: 'error',
-          text: 'تعذّر قراءة بيانات الجواز بوضوح. يرجى تصوير صفحة الجواز كاملة بإضاءة جيدة وبدون انعكاس، أو التعديل يدوياً.',
+          text: 'تعذّر قراءة بيانات الجواز بوضوح. يرجى تصوير صفحة الجواز كاملة بإضاءة جيدة وبدون انعكاس.',
         });
       }
     } catch (err) {
@@ -297,13 +295,16 @@ export default function ScanPage() {
   };
 
   const loadSamplePassport = () => {
-    // Valid ICAO 9303 TD3 sample MRZ (all check digits valid)
-    const sampleL1 = 'P<MRTOULD<AHMED<<MOHAMED<<<<<<<<<<<<<<<<<<<<';
-    const sampleL2 = 'M124890315MRT8405147M3008206<<<<<<<<<<<<<<04';
+    const sampleL1 = 'P<MRTBRAHIM<<OUMAR<<<<<<<<<<<<<<<<<<<<<<<<<<';
+    const sampleL2 = 'B029925486MRT0201025M3008188<<<<<<<<<<<<<<02';
     const parsed = parseTd3MrzLines(sampleL1, sampleL2, 'manual');
-    applyParsedMrz(parsed);
+    applyParsedMrz({
+      ...parsed,
+      firstNameAr: 'عمار',
+      lastNameAr: 'ابراهيم',
+      arabicSource: 'passport_printed',
+    });
     setPhone('+22246123456');
-    setEmail('mohamed.ahmed@example.com');
     setFeedback(null);
   };
 
@@ -318,7 +319,10 @@ export default function ScanPage() {
 
   const savePilgrimRecord = async (overrideStatus?: WorkflowStatus) => {
     if (!passportNumber.trim() || !firstName.trim() || !lastName.trim() || !birthDate || !expiryDate) {
-      setFeedback({ type: 'error', text: 'Please fill all required passport fields.' });
+      setFeedback({
+        type: 'error',
+        text: lang === 'ar' ? 'يرجى إكمال الحقول المطلوبة للجواز.' : 'Veuillez remplir tous les champs requis.',
+      });
       return false;
     }
 
@@ -371,7 +375,13 @@ export default function ScanPage() {
 
   const handleSendToNusuk = async () => {
     if (!sessionId) {
-      setFeedback({ type: 'error', text: t.scan.pairFirstError });
+      setFeedback({
+        type: 'error',
+        text:
+          lang === 'ar'
+            ? 'يرجى ربط المتصفح أولاً من صفحة الإعدادات في القائمة الجانبية.'
+            : 'Veuillez d’abord jumeler le navigateur dans Paramètres.',
+      });
       return;
     }
 
@@ -427,100 +437,92 @@ export default function ScanPage() {
   };
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-extrabold text-[#0B1F3A]">{t.scan.title}</h1>
-        <p className="text-sm text-slate-500 mt-1">{t.scan.subtitle}</p>
-      </div>
+    <div className="min-h-screen bg-white">
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 pt-5 pb-12 space-y-5">
+        {/* Clean Standalone Header */}
+        <header className="flex items-center justify-between gap-3">
+          <Link href="/" className="inline-flex items-center gap-1.5 group min-w-0">
+            <BackChevron
+              className="w-6 h-6 text-black group-hover:text-[#0B497D] transition shrink-0"
+              strokeWidth={2.5}
+            />
+            <h1 className="text-[22px] sm:text-2xl font-black text-black tracking-tight truncate">
+              {lang === 'ar' ? 'مسح جواز السفر' : 'Scanner Passeport'}
+            </h1>
+          </Link>
 
-      {/* 1. QR Pairing Card */}
-      <section className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="flex items-start gap-3">
-            <div
-              className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+          <div className="flex items-center gap-2 shrink-0">
+            <Link
+              href="/settings"
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-extrabold border transition ${
                 sessionId && channelReady
-                  ? 'bg-emerald-100 text-emerald-700'
-                  : 'bg-slate-100 text-slate-500'
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                  : 'bg-[#F3F7FB] text-[#0B497D] border-slate-200 hover:bg-[#E7F0FA]'
               }`}
             >
-              {sessionId && channelReady ? <Wifi className="w-5 h-5" /> : <WifiOff className="w-5 h-5" />}
-            </div>
-            <div>
-              <h2 className="font-bold text-[#0B1F3A] text-sm">{t.scan.pairingTitle}</h2>
-              {sessionId ? (
-                <p className="text-xs text-emerald-700 font-semibold mt-0.5">
-                  {t.scan.pairedWith}{' '}
-                  <span className="font-mono bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                    nusuk-scan-{sessionId}
-                  </span>
-                </p>
+              {sessionId && channelReady ? (
+                <>
+                  <Wifi className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>{lang === 'ar' ? 'متصل بنسك' : 'Nusuk Actif'}</span>
+                </>
               ) : (
-                <p className="text-xs text-slate-500 mt-0.5">{t.scan.notPaired}</p>
+                <>
+                  <Settings className="w-3.5 h-3.5 text-[#E6A23C]" />
+                  <span>{lang === 'ar' ? 'ربط المتصفح' : 'Jumeler PC'}</span>
+                </>
               )}
-            </div>
-          </div>
+            </Link>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setQrModalOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0B1F3A] hover:bg-[#16355F] text-white text-xs font-bold transition"
-            >
-              <QrCode className="w-4 h-4 text-[#E5C158]" />
-              <span>{t.scan.scanQrBtn}</span>
-            </button>
-
-            <input
-              type="text"
-              value={sessionInput}
-              onChange={(e) => setSessionInput(e.target.value)}
-              placeholder={t.scan.manualSessionPlaceholder}
-              className="px-3 py-2 rounded-xl border border-slate-200 text-xs w-44 focus:outline-none focus:border-[#0B1F3A]"
-            />
-
-            {sessionId ? (
+            {(previewUrl || passportNumber) && (
               <button
                 type="button"
-                onClick={disconnectSession}
-                className="px-3 py-2 rounded-xl border border-red-200 text-red-700 hover:bg-red-50 text-xs font-semibold"
+                onClick={resetForm}
+                title={lang === 'ar' ? 'مسح جديد' : 'Nouveau scan'}
+                className="p-2 rounded-xl border border-slate-200 text-slate-500 hover:text-[#0B497D] hover:bg-slate-50 transition"
               >
-                {t.scan.disconnectBtn}
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => connectSession(sessionInput)}
-                className="px-3.5 py-2 rounded-xl bg-[#7A1C2E] hover:bg-[#9B283E] text-white text-xs font-bold"
-              >
-                {t.scan.connectBtn}
+                <RotateCcw className="w-4 h-4" />
               </button>
             )}
           </div>
-        </div>
-      </section>
+        </header>
 
-      <div className="grid lg:grid-cols-12 gap-6">
-        {/* 2. Passport Capture Panel */}
-        <section className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
-          <h2 className="font-bold text-[#0B1F3A]">{t.scan.captureTitle}</h2>
+        {/* Hero Capture Card */}
+        <section className="rounded-[24px] bg-gradient-to-l from-[#0B497D] via-[#0E538C] to-[#135C9B] p-5 sm:p-6 text-white shadow-[0_14px_34px_rgba(11,73,125,0.20)] space-y-4">
+          <div className="flex items-center justify-between gap-4">
+            <div className="space-y-1">
+              <div className="text-lg sm:text-xl font-black">
+                {lang === 'ar' ? 'التقاط صفحة الجواز كاملة' : 'Capture complète du passeport'}
+              </div>
+              <p className="text-xs sm:text-sm text-blue-100/85">
+                {lang === 'ar'
+                  ? 'قراءة تلقائية للاسم بالعربية والإنجليزية وجميع بيانات الجواز في ثوانٍ'
+                  : 'Lecture automatique du nom en arabe, latin et de toutes les données'}
+              </p>
+            </div>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/images/mrt-passport.png"
+              alt="Passport"
+              className="hidden sm:block h-20 w-auto object-contain drop-shadow-lg shrink-0"
+            />
+          </div>
 
-          <div className="grid grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-2 gap-3">
             <button
               type="button"
               onClick={startLiveCamera}
-              className="flex items-center justify-center gap-2 py-3 px-3 rounded-xl bg-[#0B1F3A] hover:bg-[#16355F] text-white text-xs font-bold transition"
+              className="flex items-center justify-center gap-2 py-3.5 px-4 rounded-2xl bg-[#E6A23C] hover:bg-[#f0b04e] text-[#0B2540] font-extrabold text-sm shadow-md active:scale-[0.98] transition"
             >
-              <Camera className="w-4 h-4 text-[#E5C158]" />
+              <Camera className="w-4 h-4" strokeWidth={2.4} />
               <span>{t.scan.cameraBtn}</span>
             </button>
 
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="flex items-center justify-center gap-2 py-3 px-3 rounded-xl bg-[#7A1C2E] hover:bg-[#9B283E] text-white text-xs font-bold transition"
+              className="flex items-center justify-center gap-2 py-3.5 px-4 rounded-2xl bg-white/15 hover:bg-white/25 border border-white/25 text-white font-extrabold text-sm active:scale-[0.98] transition"
             >
-              <Upload className="w-4 h-4 text-[#E5C158]" />
+              <Upload className="w-4 h-4 text-[#E6A23C]" strokeWidth={2.4} />
               <span>{t.scan.uploadBtn}</span>
             </button>
             <input
@@ -535,151 +537,230 @@ export default function ScanPage() {
           <button
             type="button"
             onClick={loadSamplePassport}
-            className="w-full flex items-center justify-center gap-1.5 py-2 rounded-xl border border-dashed border-[#C9A227] text-[#0B1F3A] hover:bg-amber-50/60 text-xs font-semibold transition"
+            className="w-full flex items-center justify-center gap-1.5 py-2 rounded-xl bg-white/8 hover:bg-white/15 text-blue-100 text-xs font-bold transition"
           >
-            <Sparkles className="w-4 h-4 text-[#C9A227]" />
+            <Sparkles className="w-3.5 h-3.5 text-[#E6A23C]" />
             <span>{t.scan.sampleMrzBtn}</span>
           </button>
-
-          {/* Live Camera Preview */}
-          {cameraOpen && (
-            <div className="relative rounded-xl overflow-hidden bg-black aspect-[4/3]">
-              <video ref={videoRef} playsInline muted className="w-full h-full object-cover" />
-              {/* Full Mauritanian passport bio-data page alignment frame (Photo | Latin | Arabic Name | MRZ) */}
-              <div className="pointer-events-none absolute inset-3 bottom-14 border-2 border-[#E5C158] rounded-xl bg-[#E5C158]/5 flex flex-col justify-between p-2">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="w-16 h-20 border border-dashed border-white/60 rounded bg-black/30 flex items-center justify-center text-[9px] text-white/80 text-center">
-                    صورة
-                  </div>
-                  <div className="w-28 border border-emerald-400/90 rounded bg-emerald-500/15 px-1.5 py-1 text-right">
-                    <div className="text-[9px] font-bold text-emerald-300">الاسم العائلي</div>
-                    <div className="text-[9px] font-bold text-emerald-300">الاسم الشخصي</div>
-                  </div>
-                </div>
-                <div className="h-9 border border-dashed border-[#E5C158]/80 rounded bg-black/35 flex items-center justify-center">
-                  <span className="text-[9px] font-mono text-[#E5C158]">
-                    P&lt;MRT... MRZ
-                  </span>
-                </div>
-              </div>
-              <div className="absolute inset-x-0 bottom-2 flex items-center justify-center gap-3">
-                <button
-                  type="button"
-                  onClick={captureCameraFrame}
-                  className="px-4 py-2 rounded-full bg-[#C9A227] text-[#0B1F3A] font-bold text-xs shadow-lg"
-                >
-                  {t.scan.takePhoto}
-                </button>
-                <button
-                  type="button"
-                  onClick={stopLiveCamera}
-                  className="p-2 rounded-full bg-black/70 text-white"
-                  title={t.scan.closeCamera}
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Uploaded / Captured Image Preview */}
-          {previewUrl && !cameraOpen && (
-            <div className="rounded-xl overflow-hidden border border-slate-200 bg-slate-900">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={previewUrl} alt="Passport preview" className="w-full max-h-60 object-contain" />
-            </div>
-          )}
-
-          {/* OCR Progress */}
-          {ocrStatus !== 'idle' && (
-            <div className="flex items-center gap-2.5 p-3 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 text-xs font-medium">
-              <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-              <span>
-                {ocrStatus === 'gemini'
-                  ? t.scan.extractingGemini
-                  : ocrStatus === 'tesseract_ar'
-                    ? t.scan.extractingArabic
-                    : t.scan.extractingTesseract}
-              </span>
-            </div>
-          )}
-
-          {ocrNotice && (
-            <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs leading-relaxed">
-              {ocrNotice}
-            </div>
-          )}
-
-          {/* MRZ Validation Summary */}
-          {mrzResult && (
-            <div className="space-y-2.5 pt-2 border-t border-slate-100">
-              <div className="text-xs font-bold text-slate-600">
-                {t.scan.validationTitle} ({mrzResult.source.toUpperCase()})
-              </div>
-
-              <div
-                className={`flex items-start gap-2 p-3 rounded-xl text-xs font-medium border ${
-                  mrzResult.checkDigitsValid
-                    ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                    : 'bg-amber-50 border-amber-300 text-amber-900'
-                }`}
-              >
-                {mrzResult.checkDigitsValid ? (
-                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
-                ) : (
-                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-                )}
-                <span>
-                  {mrzResult.checkDigitsValid
-                    ? t.scan.checkDigitsValid
-                    : t.scan.checkDigitsInvalid}
-                </span>
-              </div>
-
-              {mrzResult.rawLines.length === 2 && (
-                <div className="bg-slate-900 text-emerald-300 font-mono text-[10px] p-2.5 rounded-lg overflow-x-auto leading-relaxed">
-                  <div>{mrzResult.rawLines[0]}</div>
-                  <div>{mrzResult.rawLines[1]}</div>
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* Expiry Alerts */}
-          {expiryEval.isExpired && (
-            <div className="flex items-center gap-2 p-3 rounded-xl bg-red-50 border border-red-300 text-red-800 text-xs font-bold">
-              <AlertTriangle className="w-4 h-4 shrink-0" />
-              <span>{t.scan.expiredWarning}</span>
-            </div>
-          )}
-          {!expiryEval.isExpired && expiryEval.expiresWithinSixMonths && (
-            <div className="flex items-center gap-2 p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs font-bold">
-              <AlertTriangle className="w-4 h-4 shrink-0" />
-              <span>{t.scan.expiryWarning}</span>
-            </div>
-          )}
         </section>
 
-        {/* 3. Extracted Data Form + Send to Nusuk */}
-        <section className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
-          <h2 className="font-bold text-[#0B1F3A]">{t.scan.formTitle}</h2>
+        {/* Live Camera Viewfinder */}
+        {cameraOpen && (
+          <div className="relative rounded-[24px] overflow-hidden bg-black aspect-[4/3] shadow-xl">
+            <video ref={videoRef} playsInline muted className="w-full h-full object-cover" />
+            <div className="pointer-events-none absolute inset-3 bottom-16 border-2 border-[#E6A23C] rounded-2xl bg-[#E6A23C]/5 flex flex-col justify-between p-2.5">
+              <div className="flex items-start justify-between gap-2">
+                <div className="w-16 h-20 border border-dashed border-white/60 rounded-lg bg-black/30 flex items-center justify-center text-[10px] text-white/80">
+                  صورة
+                </div>
+                <div className="w-28 border border-emerald-400/90 rounded-lg bg-emerald-500/15 px-2 py-1 text-right">
+                  <div className="text-[10px] font-bold text-emerald-300">الاسم العائلي</div>
+                  <div className="text-[10px] font-bold text-emerald-300">الاسم الشخصي</div>
+                </div>
+              </div>
+              <div className="h-9 border border-dashed border-[#E6A23C]/80 rounded-lg bg-black/35 flex items-center justify-center">
+                <span className="text-[10px] font-mono text-[#E6A23C]">P&lt;MRT... MRZ</span>
+              </div>
+            </div>
+            <div className="absolute inset-x-0 bottom-3 flex items-center justify-center gap-3">
+              <button
+                type="button"
+                onClick={captureCameraFrame}
+                className="px-6 py-2.5 rounded-full bg-[#E6A23C] text-[#0B2540] font-extrabold text-sm shadow-lg"
+              >
+                {t.scan.takePhoto}
+              </button>
+              <button
+                type="button"
+                onClick={stopLiveCamera}
+                className="p-2.5 rounded-full bg-black/70 text-white"
+                title={t.scan.closeCamera}
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+          </div>
+        )}
 
+        {/* Preview & OCR Progress */}
+        {previewUrl && !cameraOpen && (
+          <div className="rounded-[22px] overflow-hidden border border-slate-200/80 bg-slate-950 shadow-sm">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={previewUrl} alt="Passport preview" className="w-full max-h-64 object-contain" />
+          </div>
+        )}
+
+        {ocrStatus !== 'idle' && (
+          <div className="flex items-center gap-2.5 p-3.5 rounded-2xl bg-[#EEF5FC] border border-[#B9D2EA] text-[#0B497D] text-xs font-bold">
+            <Loader2 className="w-4 h-4 animate-spin text-[#E6A23C] shrink-0" />
+            <span>
+              {ocrStatus === 'gemini'
+                ? lang === 'ar'
+                  ? 'جاري قراءة صفحة الجواز كاملة والاسم العربي...'
+                  : 'Lecture complète du passeport...'
+                : ocrStatus === 'tesseract_ar'
+                  ? t.scan.extractingArabic
+                  : t.scan.extractingTesseract}
+            </span>
+          </div>
+        )}
+
+        {ocrNotice && (
+          <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold">
+            {ocrNotice}
+          </div>
+        )}
+
+        {/* Validation & Expiry Alerts */}
+        {mrzResult && (
+          <div
+            className={`flex items-center gap-2 p-3.5 rounded-2xl text-xs font-bold border ${
+              mrzResult.checkDigitsValid
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                : 'bg-amber-50 border-amber-200 text-amber-900'
+            }`}
+          >
+            {mrzResult.checkDigitsValid ? (
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+            ) : (
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+            )}
+            <span>
+              {mrzResult.checkDigitsValid ? t.scan.checkDigitsValid : t.scan.checkDigitsInvalid}
+            </span>
+          </div>
+        )}
+
+        {expiryEval.isExpired && (
+          <div className="flex items-center gap-2 p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-[#C81650] text-xs font-extrabold">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            <span>{t.scan.expiredWarning}</span>
+          </div>
+        )}
+        {!expiryEval.isExpired && expiryEval.expiresWithinSixMonths && (
+          <div className="flex items-center gap-2 p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-extrabold">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            <span>{t.scan.expiryWarning}</span>
+          </div>
+        )}
+
+        {/* Clean Modern Extracted Data Form */}
+        <section className="rounded-[24px] bg-white border border-slate-200/80 shadow-[0_8px_28px_rgba(11,73,125,0.07)] p-5 sm:p-6 space-y-5">
+          <h2 className="font-black text-base text-[#0B497D]">{t.scan.formTitle}</h2>
+
+          {/* Arabic Name Highlight Card */}
+          <div className="grid sm:grid-cols-2 gap-3.5 p-4 rounded-2xl bg-[#EEF5FC]/70 border border-[#B9D2EA]/70">
+            <div className="sm:col-span-2 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-extrabold text-[#0B497D]">
+                  {lang === 'ar' ? 'الاسم باللغة العربية' : 'Nom en Arabe'}
+                </span>
+                {mrzResult?.arabicSource && (
+                  <span
+                    className={`text-[10px] font-extrabold px-2.5 py-0.5 rounded-full border ${
+                      mrzResult.arabicSource === 'passport_printed'
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        : 'bg-amber-50 text-amber-800 border-amber-200'
+                    }`}
+                  >
+                    {mrzResult.arabicSource === 'passport_printed'
+                      ? `✓ ${t.scan.arabicFromPassport}`
+                      : t.scan.arabicTransliterated}
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setFirstNameAr(transliterateNameToArabic(firstName));
+                  setLastNameAr(transliterateNameToArabic(lastName));
+                }}
+                className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-white border border-[#B9D2EA] text-[11px] font-bold text-[#0B497D] hover:bg-[#0B497D] hover:text-white transition"
+              >
+                <Sparkles className="w-3 h-3 text-[#E6A23C]" />
+                <span>{t.scan.autoTranslateAr}</span>
+              </button>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-600 mb-1">
+                {t.scan.firstNameAr}
+              </label>
+              <input
+                type="text"
+                dir="rtl"
+                value={firstNameAr}
+                onChange={(e) => setFirstNameAr(e.target.value)}
+                placeholder="مثال: عمار / محمد"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-[#B9D2EA] bg-white text-sm font-bold text-[#0B497D] focus:outline-none focus:border-[#0B497D]"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-600 mb-1">
+                {t.scan.lastNameAr}
+              </label>
+              <input
+                type="text"
+                dir="rtl"
+                value={lastNameAr}
+                onChange={(e) => setLastNameAr(e.target.value)}
+                placeholder="مثال: ابراهيم / ولد أحمد"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-[#B9D2EA] bg-white text-sm font-bold text-[#0B497D] focus:outline-none focus:border-[#0B497D]"
+              />
+            </div>
+
+            {mrzResult?.arabicCandidates && mrzResult.arabicCandidates.length > 0 && (
+              <div className="sm:col-span-2 pt-2 border-t border-[#B9D2EA]/50 space-y-1.5">
+                <div className="text-[11px] font-semibold text-slate-500">
+                  {t.scan.arabicCandidatesHint}
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {mrzResult.arabicCandidates.map((cand) => (
+                    <div
+                      key={cand}
+                      dir="rtl"
+                      className="inline-flex items-center gap-1 bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs"
+                    >
+                      <span className="font-bold text-[#0B497D]">{cand}</span>
+                      <button
+                        type="button"
+                        onClick={() => setFirstNameAr(cand)}
+                        className="text-[10px] px-1.5 py-0.5 rounded bg-blue-50 text-[#0B497D] hover:bg-[#0B497D] hover:text-white transition"
+                      >
+                        الاسم
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setLastNameAr(cand)}
+                        className="text-[10px] px-1.5 py-0.5 rounded bg-rose-50 text-[#C81650] hover:bg-[#C81650] hover:text-white transition"
+                      >
+                        العائلة
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Standard Passport Fields */}
           <div className="grid sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">
+              <label className="block text-xs font-bold text-slate-600 mb-1">
                 {t.scan.passportNumber} *
               </label>
               <input
                 type="text"
                 value={passportNumber}
                 onChange={(e) => setPassportNumber(e.target.value.toUpperCase())}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 font-mono text-sm focus:outline-none focus:border-[#0B1F3A]"
-                placeholder="M12489031"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 font-mono text-sm font-bold text-[#0B497D] focus:outline-none focus:border-[#0B497D]"
+                placeholder="B02992548"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">
+              <label className="block text-xs font-bold text-slate-600 mb-1">
                 {t.scan.nationality} *
               </label>
               <input
@@ -687,160 +768,67 @@ export default function ScanPage() {
                 maxLength={3}
                 value={nationality}
                 onChange={(e) => setNationality(e.target.value.toUpperCase())}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 font-mono text-sm focus:outline-none focus:border-[#0B1F3A]"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 font-mono text-sm font-bold text-[#0B497D] focus:outline-none focus:border-[#0B497D]"
                 placeholder="MRT"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">
+              <label className="block text-xs font-bold text-slate-600 mb-1">
                 {t.scan.firstName} *
               </label>
               <input
                 type="text"
                 value={firstName}
                 onChange={(e) => setFirstName(e.target.value.toUpperCase())}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-[#0B1F3A]"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-bold text-[#0B497D] focus:outline-none focus:border-[#0B497D]"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">
+              <label className="block text-xs font-bold text-slate-600 mb-1">
                 {t.scan.lastName} *
               </label>
               <input
                 type="text"
                 value={lastName}
                 onChange={(e) => setLastName(e.target.value.toUpperCase())}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-[#0B1F3A]"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-bold text-[#0B497D] focus:outline-none focus:border-[#0B497D]"
               />
             </div>
 
-            <div className="sm:col-span-2 grid sm:grid-cols-2 gap-4 p-3.5 rounded-2xl bg-[#EEF4FB]/70 border border-[#134486]/15">
-              <div className="sm:col-span-2 flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs font-bold text-[#134486]">
-                    الأسماء بالعربي لمنصة نسك • Noms en Arabe (Nusuk)
-                  </span>
-                  {mrzResult?.arabicSource && (
-                    <span
-                      className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
-                        mrzResult.arabicSource === 'passport_printed'
-                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                          : 'bg-amber-50 text-amber-800 border-amber-200'
-                      }`}
-                    >
-                      {mrzResult.arabicSource === 'passport_printed'
-                        ? `✓ ${t.scan.arabicFromPassport}`
-                        : t.scan.arabicTransliterated}
-                    </span>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setFirstNameAr(transliterateNameToArabic(firstName));
-                    setLastNameAr(transliterateNameToArabic(lastName));
-                  }}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-[#134486]/20 text-[11px] font-bold text-[#134486] hover:bg-[#134486] hover:text-white transition"
-                >
-                  <Sparkles className="w-3 h-3" />
-                  <span>{t.scan.autoTranslateAr}</span>
-                </button>
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">
-                  {t.scan.firstNameAr}
-                </label>
-                <input
-                  type="text"
-                  dir="rtl"
-                  value={firstNameAr}
-                  onChange={(e) => setFirstNameAr(e.target.value)}
-                  placeholder="مثال: متو / محمد"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-sm focus:outline-none focus:border-[#134486]"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">
-                  {t.scan.lastNameAr}
-                </label>
-                <input
-                  type="text"
-                  dir="rtl"
-                  value={lastNameAr}
-                  onChange={(e) => setLastNameAr(e.target.value)}
-                  placeholder="مثال: بوه / ولد أحمد"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-sm focus:outline-none focus:border-[#134486]"
-                />
-              </div>
-
-              {mrzResult?.arabicCandidates && mrzResult.arabicCandidates.length > 0 && (
-                <div className="sm:col-span-2 pt-2 border-t border-[#134486]/10 space-y-1.5">
-                  <div className="text-[11px] font-semibold text-slate-600">
-                    {t.scan.arabicCandidatesHint}
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {mrzResult.arabicCandidates.map((cand) => (
-                      <div
-                        key={cand}
-                        dir="rtl"
-                        className="inline-flex items-center gap-1 bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs shadow-2xs"
-                      >
-                        <span className="font-semibold text-[#0B1F3A]">{cand}</span>
-                        <button
-                          type="button"
-                          onClick={() => setFirstNameAr(cand)}
-                          className="text-[10px] px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 hover:bg-blue-600 hover:text-white transition"
-                        >
-                          الاسم
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setLastNameAr(cand)}
-                          className="text-[10px] px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 hover:bg-rose-600 hover:text-white transition"
-                        >
-                          العائلة
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-
             <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">
+              <label className="block text-xs font-bold text-slate-600 mb-1">
                 {t.scan.birthDate} *
               </label>
               <input
                 type="date"
                 value={birthDate}
                 onChange={(e) => setBirthDate(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-[#0B1F3A]"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-bold text-[#0B497D] focus:outline-none focus:border-[#0B497D]"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">
+              <label className="block text-xs font-bold text-slate-600 mb-1">
                 {t.scan.expiryDate} *
               </label>
               <input
                 type="date"
                 value={expiryDate}
                 onChange={(e) => setExpiryDate(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-[#0B1F3A]"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-bold text-[#0B497D] focus:outline-none focus:border-[#0B497D]"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">
+              <label className="block text-xs font-bold text-slate-600 mb-1">
                 {t.scan.gender}
               </label>
               <select
                 value={gender}
                 onChange={(e) => setGender(e.target.value as 'M' | 'F')}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-[#0B1F3A]"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm font-bold text-[#0B497D] focus:outline-none focus:border-[#0B497D]"
               >
                 <option value="M">{t.scan.male}</option>
                 <option value="F">{t.scan.female}</option>
@@ -848,39 +836,39 @@ export default function ScanPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">
+              <label className="block text-xs font-bold text-slate-600 mb-1">
                 {t.scan.phone} *
               </label>
               <input
                 type="tel"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-[#0B1F3A]"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-bold text-[#0B497D] focus:outline-none focus:border-[#0B497D]"
                 placeholder="+22246123456"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">
+              <label className="block text-xs font-bold text-slate-600 mb-1">
                 {t.scan.email}
               </label>
               <input
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-[#0B1F3A]"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm text-[#0B497D] focus:outline-none focus:border-[#0B497D]"
                 placeholder="pilgrim@example.com"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">
+              <label className="block text-xs font-bold text-slate-600 mb-1">
                 {t.scan.package}
               </label>
               <select
                 value={packageId}
                 onChange={(e) => setPackageId(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-[#0B1F3A]"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm font-bold text-[#0B497D] focus:outline-none focus:border-[#0B497D]"
               >
                 <option value="">{t.scan.noPackage}</option>
                 {packages.map((pkg) => (
@@ -894,24 +882,25 @@ export default function ScanPage() {
 
           {feedback && (
             <div
-              className={`p-3 rounded-xl text-xs font-semibold border ${
+              className={`p-3.5 rounded-2xl text-xs font-bold border ${
                 feedback.type === 'success'
                   ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                  : 'bg-red-50 border-red-200 text-red-800'
+                  : 'bg-rose-50 border-rose-200 text-[#C81650]'
               }`}
             >
               {feedback.text}
             </div>
           )}
 
-          <div className="flex flex-col sm:flex-row gap-3 pt-2">
+          {/* Bottom Primary Actions */}
+          <div className="flex flex-col sm:flex-row gap-3 pt-1">
             <button
               type="button"
               disabled={saving}
               onClick={() => savePilgrimRecord()}
-              className="flex-1 inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl border-2 border-[#0B1F3A] text-[#0B1F3A] hover:bg-slate-50 font-bold text-sm transition disabled:opacity-50"
+              className="flex-1 inline-flex items-center justify-center gap-2 py-3.5 px-4 rounded-2xl bg-[#0B497D] hover:bg-[#135591] text-white font-extrabold text-sm shadow-sm transition disabled:opacity-50"
             >
-              {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+              {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4 text-[#E6A23C]" />}
               <span>{t.scan.saveRecordBtn}</span>
             </button>
 
@@ -919,24 +908,18 @@ export default function ScanPage() {
               type="button"
               disabled={sendingNusuk}
               onClick={handleSendToNusuk}
-              className="flex-1 inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-gradient-to-r from-[#0B1F3A] to-[#7A1C2E] hover:opacity-95 text-white font-bold text-sm border border-[#C9A227] shadow transition disabled:opacity-50"
+              className="flex-1 inline-flex items-center justify-center gap-2 py-3.5 px-4 rounded-2xl bg-[#C81650] hover:bg-[#AE1245] text-white font-extrabold text-sm shadow-[0_8px_20px_rgba(200,22,80,0.24)] transition disabled:opacity-50"
             >
               {sendingNusuk ? (
-                <Loader2 className="w-4 h-4 animate-spin text-[#E5C158]" />
+                <Loader2 className="w-4 h-4 animate-spin" />
               ) : (
-                <Send className="w-4 h-4 text-[#E5C158]" />
+                <Send className="w-4 h-4" />
               )}
               <span>{sendingNusuk ? t.scan.sendingNusuk : t.scan.sendToNusukBtn}</span>
             </button>
           </div>
         </section>
       </div>
-
-      <QRScannerModal
-        open={qrModalOpen}
-        onClose={() => setQrModalOpen(false)}
-        onDetected={(detected) => connectSession(detected)}
-      />
     </div>
   );
 }
