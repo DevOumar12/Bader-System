@@ -13,7 +13,6 @@ import {
   LogOut,
   LogIn,
   X,
-  Menu,
   ArrowLeftRight,
   Radio,
   Settings,
@@ -71,7 +70,7 @@ function FlightRadarIcon({ className }: { className?: string }) {
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { lang, t, toggleLang } = useLanguage();
-  const { user, isDemoMode, signOut } = useAuth();
+  const { user, signOut } = useAuth();
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   useEffect(() => {
@@ -274,67 +273,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0 pb-28 md:pb-8">
-        {/* Glassmorphic Top Bar on inner pages that don't have their own minimalist header */}
-        {!isCleanHeaderPage && (
-          <header className="sticky top-0 z-30 bg-white/85 backdrop-blur-xl border-b border-slate-200/70 shadow-[0_4px_20px_rgba(11,73,125,0.04)] px-4 md:px-8 h-16 flex items-center justify-between">
-            <div className="flex items-center gap-3 min-w-0">
-              <button
-                type="button"
-                onClick={() => setDrawerOpen(true)}
-                aria-label="Menu"
-                className="md:hidden p-2 -ms-1 rounded-xl bg-[#F3F7FB] text-[#0B497D] hover:bg-[#E7F0FA] transition"
-              >
-                <Menu className="w-5 h-5" />
-              </button>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src="/icons/abk-logo.png"
-                alt="ABK"
-                className="w-9 h-9 rounded-full object-contain bg-white ring-2 ring-[#E6A23C]/25 shadow-xs md:hidden shrink-0"
-              />
-              <div className="min-w-0">
-                <div className="font-extrabold text-sm text-[#0B497D] leading-tight truncate">
-                  {t.agencyName}
-                </div>
-                <div className="text-[11px] font-semibold text-[#C82A5B] md:hidden truncate">
-                  {lang === 'ar' ? 'للسفريات والحج والعمرة' : 'Voyages, Hajj & Omra'}
-                </div>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={toggleLang}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-slate-200/90 bg-white hover:bg-[#F3F7FB] text-xs font-bold text-[#0B497D] shadow-2xs transition"
-              >
-                <Languages className="w-3.5 h-3.5 text-[#E6A23C]" />
-                <span>{lang === 'ar' ? 'FR' : 'العربية'}</span>
-              </button>
-              {!user && (
-                <Link
-                  href="/login"
-                  className="md:hidden inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full bg-gradient-to-l from-[#0B497D] to-[#135591] text-white text-xs font-bold shadow-xs"
-                >
-                  <LogIn className="w-3.5 h-3.5 text-[#E6A23C]" />
-                  <span>{t.nav.login}</span>
-                </Link>
-              )}
-            </div>
-          </header>
-        )}
-
-        {isDemoMode && !isCleanHeaderPage && (
-          <div className="bg-amber-50/90 border-b border-amber-100 px-4 py-1.5 text-[11px] text-amber-800 text-center font-medium">
-            {t.demoModeBanner}
-          </div>
-        )}
-
         <main
           className={
             isCleanHeaderPage
               ? 'flex-1 w-full'
-              : 'flex-1 px-4 py-5 md:px-8 md:py-7 max-w-6xl w-full mx-auto'
+              : 'flex-1 px-4 pt-5 pb-6 md:px-8 md:py-7 max-w-6xl w-full mx-auto'
           }
         >
           {children}

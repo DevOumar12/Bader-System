@@ -352,6 +352,16 @@ export default function ScanPage() {
       if (!supabase) {
         demoStore.upsertPilgrim(record);
       } else {
+        const {
+          data: { user: authUser },
+        } = await supabase.auth.getUser();
+        if (!authUser) {
+          throw new Error(
+            lang === 'ar'
+              ? 'يرجى تسجيل الدخول بحساب الموظف أولاً لحفظ بيانات المعتمر.'
+              : 'Veuillez vous connecter d’abord pour enregistrer le pèlerin.'
+          );
+        }
         const { error } = await supabase
           .from('pilgrims')
           .upsert(record, { onConflict: 'passport_number' });
