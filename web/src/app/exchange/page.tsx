@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { ArrowLeftRight, RefreshCw, TrendingUp, Loader2, Sparkles } from 'lucide-react';
+import { ArrowLeftRight, RefreshCw, TrendingUp, Loader2 } from 'lucide-react';
 import { useLanguage } from '@/components/LanguageProvider';
 
 interface CurrencyMeta {
@@ -32,7 +32,6 @@ export default function ExchangePage() {
 
   const [rates, setRates] = useState<Record<string, number>>({});
   const [updatedAt, setUpdatedAt] = useState<string>('');
-  const [source, setSource] = useState<string>('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -44,15 +43,13 @@ export default function ExchangePage() {
       const json = (await res.json()) as {
         rates?: Record<string, number>;
         updatedAt?: string;
-        source?: string;
         error?: string;
       };
       if (!res.ok || !json.rates) {
-        throw new Error(json.error || 'Failed to load live exchange rates');
+        throw new Error(json.error || 'تعذّر تحميل أسعار الصرف');
       }
       setRates(json.rates);
       setUpdatedAt(json.updatedAt || '');
-      setSource(json.source || '');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to fetch rates');
     } finally {
@@ -90,8 +87,8 @@ export default function ExchangePage() {
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
             {lang === 'ar'
-              ? 'أسعار الصرف الفورية عبر ExchangeRate API — الأوقية الموريتانية، الريال السعودي والعملات العالمية'
-              : 'Taux de change en temps réel via ExchangeRate API (MRU, SAR, EUR, USD)'}
+              ? 'أسعار الصرف الفورية — الأوقية الموريتانية، الريال السعودي والعملات العالمية'
+              : 'Taux de change en temps réel (MRU, SAR, EUR, USD)'}
           </p>
         </div>
 
@@ -233,12 +230,6 @@ export default function ExchangePage() {
                 : `Taux du jour pour 1 ${fromCode}`}
             </h2>
           </div>
-          {source && (
-            <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2.5 py-1 rounded-full bg-[#EEF4FB] text-[#0B497D]">
-              <Sparkles className="w-3 h-3 text-[#E6A23C]" />
-              {source === 'exchangerate-api' ? 'ExchangeRate API' : 'Open ER-API'}
-            </span>
-          )}
         </div>
 
         <div className="divide-y divide-slate-100">

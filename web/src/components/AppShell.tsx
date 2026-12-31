@@ -95,7 +95,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     { href: '/pilgrims', label: t.nav.pilgrims, icon: Users },
     { href: '/packages', label: t.nav.packages, icon: Plane },
     { href: '/exchange', label: lang === 'ar' ? 'تحويل العملات' : 'Taux de Change', icon: ArrowLeftRight },
-    { href: '/flights', label: lang === 'ar' ? 'رادار الرحلات' : 'Radar Vols', icon: Radio },
+    { href: '/flights', label: lang === 'ar' ? 'الرحلات الجوية' : 'Vols', icon: Radio },
     { href: '/logs', label: t.nav.logs, icon: ReceiptText },
   ];
 
@@ -387,10 +387,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </span>
           </Link>
 
-          {/* 3. Flight Radar (Aviationstack API) */}
+          {/* 3. Flights */}
           <Link
             href="/flights"
-            aria-label={lang === 'ar' ? 'رادار الرحلات' : 'Radar Vols'}
+            aria-label={lang === 'ar' ? 'الرحلات الجوية' : 'Vols'}
             className="flex flex-col items-center justify-center py-0.5 active:scale-95 transition"
           >
             <span
@@ -407,7 +407,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 pathname === '/flights' ? 'font-extrabold text-[#0B497D]' : 'font-semibold text-slate-400'
               }`}
             >
-              {lang === 'ar' ? 'الرحلات' : 'Radar Vols'}
+              {lang === 'ar' ? 'الرحلات' : 'Vols'}
             </span>
           </Link>
         </nav>

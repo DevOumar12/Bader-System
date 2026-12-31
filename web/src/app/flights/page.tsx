@@ -7,10 +7,14 @@ import {
   RefreshCw,
   Clock,
   MapPin,
-  Gauge,
-  AlertCircle,
   Loader2,
-  Radio,
+  X,
+  ChevronLeft,
+  ChevronRight,
+  PlaneTakeoff,
+  PlaneLanding,
+  Luggage,
+  Info,
 } from 'lucide-react';
 import { useLanguage } from '@/components/LanguageProvider';
 import type { FlightRadarItem } from '@/app/api/flights/route';
@@ -23,16 +27,48 @@ const QUICK_AIRPORTS = [
   { code: 'IST', labelAr: 'إسطنبول', labelFr: 'Istanbul' },
 ];
 
-export default function FlightsRadarPage() {
-  const { lang } = useLanguage();
+function AirlineLogo({ iata, name, size = 'md' }: { iata: string; name: string; size?: 'md' | 'lg' }) {
+  const [failed, setFailed] = useState(false);
+  const code = (iata || '').trim().toUpperCase();
+  const dim = size === 'lg' ? 'w-14 h-14 rounded-2xl' : 'w-11 h-11 rounded-xl';
+
+  if (!code || code.length < 2 || failed) {
+    return (
+      <div
+        className={`${dim} bg-[#EEF5FC] border border-slate-200/70 text-[#0B497D] font-black text-xs flex items-center justify-center shrink-0`}
+      >
+        {code || '✈'}
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className={`${dim} bg-white border border-slate-200/80 p-1.5 flex items-center justify-center shrink-0 shadow-2xs overflow-hidden`}
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={`https://images.kiwi.com/airlines/64/${encodeURIComponent(code)}.png`}
+        alt={name}
+        onError={() => setFailed(true)}
+        className="w-full h-full object-contain"
+      />
+    </div>
+  );
+}
+
+export default function FlightsPage() {
+  const { lang, dir } = useLanguage();
   const [searchInput, setSearchInput] = useState('');
   const [activeAirport, setActiveAirport] = useState('NKC');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'scheduled' | 'landed'>('all');
 
   const [flights, setFlights] = useState<FlightRadarItem[]>([]);
-  const [configured, setConfigured] = useState(true);
+  const [selectedFlight, setSelectedFlight] = useState<FlightRadarItem | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const ChevronIcon = dir === 'rtl' ? ChevronLeft : ChevronRight;
 
   const loadFlights = useCallback(
     async (opts?: { q?: string; airport?: string; status?: string }) => {
@@ -55,18 +91,16 @@ export default function FlightsRadarPage() {
 
         const res = await fetch(`/api/flights?${params.toString()}`);
         const json = (await res.json()) as {
-          configured?: boolean;
           flights?: FlightRadarItem[];
           error?: string;
         };
 
         if (!res.ok) {
-          throw new Error(json.error || 'Failed to load flight radar data');
+          throw new Error(json.error || 'تعذّر تحميل بيانات الرحلات');
         }
-        setConfigured(Boolean(json.configured));
         setFlights(json.flights || []);
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Unable to fetch flights');
+        setError(err instanceof Error ? err.message : 'تعذّر تحميل بيانات الرحلات');
       } finally {
         setLoading(false);
       }
@@ -83,13 +117,24 @@ export default function FlightsRadarPage() {
     loadFlights({ q: searchInput, airport: '' });
   };
 
-  const formatTime = (iso: string) => {
+  const formatTime = (iso?: string | null) => {
     if (!iso) return '—';
     const d = new Date(iso);
     if (Number.isNaN(d.getTime())) return iso.slice(11, 16) || '—';
-    return d.toLocaleTimeString(lang === 'ar' ? 'ar-SA' : 'fr-FR', {
+    return d.toLocaleTimeString(lang === 'ar' ? 'en-GB' : 'fr-FR', {
       hour: '2-digit',
       minute: '2-digit',
+    });
+  };
+
+  const formatDate = (iso?: string | null) => {
+    if (!iso) return '—';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return iso.slice(0, 10) || '—';
+    return d.toLocaleDateString(lang === 'ar' ? 'ar-SA' : 'fr-FR', {
+      weekday: 'short',
+      day: 'numeric',
+      month: 'short',
     });
   };
 
@@ -121,7 +166,7 @@ export default function FlightsRadarPage() {
         };
       default:
         return {
-          label: lang === 'ar' ? 'متأخرة / غير محدد' : 'Retardé',
+          label: lang === 'ar' ? 'متأخرة' : 'Retardé',
           cls: 'bg-amber-50 text-amber-700 border-amber-200',
           dot: 'bg-amber-500',
         };
@@ -130,21 +175,21 @@ export default function FlightsRadarPage() {
 
   return (
     <div className="space-y-5 max-w-4xl mx-auto">
-      {/* Hero Radar Header */}
+      {/* Header Banner */}
       <section className="rounded-[24px] bg-gradient-to-l from-[#0B497D] via-[#0E538C] to-[#135C9B] p-5 sm:p-6 text-white shadow-[0_14px_34px_rgba(11,73,125,0.22)] space-y-4">
         <div className="flex items-start justify-between gap-3">
           <div>
             <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#E6A23C] bg-white/10 px-3 py-1 rounded-full mb-2">
-              <Radio className="w-3.5 h-3.5 animate-pulse" />
-              <span>AeroDataBox Live Radar</span>
+              <Plane className="w-3.5 h-3.5" />
+              <span>{lang === 'ar' ? 'متابعة مباشرة للرحلات' : 'Suivi des vols en direct'}</span>
             </div>
             <h1 className="text-2xl font-black">
-              {lang === 'ar' ? 'رادار تتبع الرحلات الجوية' : 'Radar des Vols en Direct'}
+              {lang === 'ar' ? 'تتبع الرحلات الجوية' : 'Suivi des Vols'}
             </h1>
             <p className="text-xs sm:text-sm text-blue-100/85 mt-0.5">
               {lang === 'ar'
-                ? 'تتبع مباشر لرحلات العمرة والطيران من وإلى نواكشوط، جدة، المدينة المنورة والعالم'
-                : 'Suivi en temps réel des vols Omra et internationaux (NKC, JED, MED, CMN, IST)'}
+                ? 'تتبع رحلات العمرة والطيران من وإلى نواكشوط، جدة، المدينة المنورة والعالم'
+                : 'Suivez les vols Omra et internationaux (NKC, JED, MED, CMN, IST)'}
             </p>
           </div>
 
@@ -210,19 +255,6 @@ export default function FlightsRadarPage() {
         </div>
       </section>
 
-      {/* Aviationstack API Key Notice when in demo preview */}
-      {!configured && (
-        <div className="flex items-start gap-2.5 p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs leading-relaxed">
-          <AlertCircle className="w-4 h-4 text-[#D98B1F] shrink-0 mt-0.5" />
-          <div>
-            <strong>{lang === 'ar' ? 'وضع المعاينة:' : 'Mode Aperçu :'}</strong>{' '}
-            {lang === 'ar'
-              ? 'أضف مفتاح AERODATABOX_API_KEY في ملف .env.local وفي إعدادات Vercel لتفعيل بيانات الرحلات المباشرة.'
-              : 'Ajoutez AERODATABOX_API_KEY dans .env.local et Vercel pour activer le suivi live des vols.'}
-          </div>
-        </div>
-      )}
-
       {/* Status Filter Tabs */}
       <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
         {(
@@ -260,7 +292,7 @@ export default function FlightsRadarPage() {
         <div className="bg-white rounded-[22px] border border-slate-200/80 p-12 flex flex-col items-center justify-center gap-3 text-slate-500">
           <Loader2 className="w-7 h-7 animate-spin text-[#0B497D]" />
           <span className="text-xs font-semibold">
-            {lang === 'ar' ? 'جاري جلب بيانات الرادار المباشرة...' : 'Chargement du radar en direct...'}
+            {lang === 'ar' ? 'جاري تحميل بيانات الرحلات...' : 'Chargement des vols...'}
           </span>
         </div>
       ) : flights.length === 0 ? (
@@ -275,28 +307,33 @@ export default function FlightsRadarPage() {
           {flights.map((flight) => {
             const st = statusMeta(flight.status);
             return (
-              <article
+              <button
                 key={flight.id}
-                className="bg-white rounded-[22px] border border-slate-200/80 shadow-[0_8px_24px_rgba(11,73,125,0.06)] p-4 sm:p-5 space-y-4"
+                type="button"
+                onClick={() => setSelectedFlight(flight)}
+                className="w-full text-start bg-white hover:bg-[#FAFBFD] rounded-[22px] border border-slate-200/80 hover:border-[#0B497D]/30 shadow-[0_8px_24px_rgba(11,73,125,0.06)] hover:shadow-[0_12px_30px_rgba(11,73,125,0.10)] p-4 sm:p-5 space-y-4 transition active:scale-[0.99]"
               >
-                {/* Top Row: Airline + Flight Number + Status Badge */}
+                {/* Top Row: Airline Logo + Name + Flight Number + Status Badge */}
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-10 h-10 rounded-xl bg-[#EEF5FC] text-[#0B497D] font-black text-xs flex items-center justify-center shrink-0">
-                      {flight.airlineIata || '✈'}
-                    </div>
+                  <div className="flex items-center gap-3 min-w-0">
+                    <AirlineLogo iata={flight.airlineIata} name={flight.airlineName} />
                     <div className="min-w-0">
                       <div className="font-extrabold text-sm text-[#0B497D] truncate">
                         {flight.airlineName}
                       </div>
-                      <div className="text-xs font-mono font-bold text-[#C82A5B]">
-                        {flight.flightNumber}
+                      <div className="text-xs font-mono font-bold text-[#C82A5B] flex items-center gap-2">
+                        <span>{flight.flightNumber}</span>
+                        {flight.aircraftModel && (
+                          <span className="font-sans text-[11px] text-slate-400 font-medium truncate">
+                            • {flight.aircraftModel}
+                          </span>
+                        )}
                       </div>
                     </div>
                   </div>
 
                   <span
-                    className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-extrabold border ${st.cls}`}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-extrabold border shrink-0 ${st.cls}`}
                   >
                     <span className={`w-2 h-2 rounded-full ${st.dot}`} />
                     {st.label}
@@ -324,11 +361,6 @@ export default function FlightsRadarPage() {
                       <Plane className="w-5 h-5 text-[#E6A23C] -rotate-45 rtl:rotate-45" />
                       <span className="w-6 sm:w-10 h-[2px] border-t-2 border-dashed border-[#0B497D]/30" />
                     </div>
-                    {flight.departureDelay && flight.departureDelay > 0 ? (
-                      <span className="mt-1 text-[10px] font-bold text-[#C82A5B]">
-                        +{flight.departureDelay}m
-                      </span>
-                    ) : null}
                   </div>
 
                   <div className="text-end min-w-0">
@@ -345,12 +377,12 @@ export default function FlightsRadarPage() {
                   </div>
                 </div>
 
-                {/* Metadata Footer: Terminal / Gate / Live Telemetry */}
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold text-slate-500">
+                {/* Footer Hint */}
+                <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-slate-500">
                   <div className="flex flex-wrap items-center gap-3">
                     {flight.departureTerminal && (
                       <span>
-                        {lang === 'ar' ? 'صالة المغادرة:' : 'Terminal Dép:'}{' '}
+                        {lang === 'ar' ? 'الصالة:' : 'Terminal:'}{' '}
                         <strong className="text-[#0B497D]">{flight.departureTerminal}</strong>
                       </span>
                     )}
@@ -360,27 +392,237 @@ export default function FlightsRadarPage() {
                         <strong className="text-[#0B497D]">{flight.departureGate}</strong>
                       </span>
                     )}
-                    {flight.arrivalTerminal && (
-                      <span>
-                        {lang === 'ar' ? 'صالة الوصول:' : 'Terminal Arr:'}{' '}
-                        <strong className="text-[#0B497D]">{flight.arrivalTerminal}</strong>
-                      </span>
-                    )}
                   </div>
-
-                  {flight.liveAltitude || flight.liveSpeed ? (
-                    <div className="inline-flex items-center gap-2 text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full font-bold">
-                      <Gauge className="w-3.5 h-3.5" />
-                      {flight.liveAltitude ? <span>{Math.round(flight.liveAltitude)} m</span> : null}
-                      {flight.liveSpeed ? <span>• {Math.round(flight.liveSpeed)} km/h</span> : null}
-                    </div>
-                  ) : null}
+                  <span className="inline-flex items-center gap-1 text-[#0B497D] font-bold">
+                    <span>{lang === 'ar' ? 'التفاصيل' : 'Détails'}</span>
+                    <ChevronIcon className="w-3.5 h-3.5 text-[#E6A23C]" />
+                  </span>
                 </div>
-              </article>
+              </button>
             );
           })}
         </div>
       )}
+
+      {/* Full Flight Details Modal / Bottom Sheet */}
+      {selectedFlight && (() => {
+        const st = statusMeta(selectedFlight.status);
+        return (
+          <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
+            <div
+              className="absolute inset-0 bg-[#0B2540]/55 backdrop-blur-xs"
+              onClick={() => setSelectedFlight(null)}
+            />
+            <div className="relative z-10 w-full sm:max-w-lg max-h-[90vh] overflow-y-auto bg-white rounded-t-[28px] sm:rounded-[28px] shadow-2xl border border-slate-200/80">
+              {/* Top Header */}
+              <div className="sticky top-0 z-10 bg-gradient-to-l from-[#0B497D] to-[#135591] text-white p-5 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <AirlineLogo
+                    iata={selectedFlight.airlineIata}
+                    name={selectedFlight.airlineName}
+                    size="lg"
+                  />
+                  <div className="min-w-0">
+                    <div className="font-black text-base truncate">{selectedFlight.airlineName}</div>
+                    <div className="text-xs font-mono font-bold text-[#FCECD7] flex items-center gap-2 mt-0.5">
+                      <span>{selectedFlight.flightNumber}</span>
+                      {selectedFlight.callSign && (
+                        <span className="opacity-80">({selectedFlight.callSign})</span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedFlight(null)}
+                  className="p-2 rounded-xl bg-white/15 hover:bg-white/25 text-white transition shrink-0"
+                  aria-label="Close"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="p-5 space-y-5">
+                {/* Status + Date Bar */}
+                <div className="flex items-center justify-between gap-2">
+                  <span
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-extrabold border ${st.cls}`}
+                  >
+                    <span className={`w-2 h-2 rounded-full ${st.dot}`} />
+                    {st.label}
+                  </span>
+                  <span className="text-xs font-bold text-slate-500">
+                    {formatDate(selectedFlight.departureTime || selectedFlight.arrivalTime)}
+                  </span>
+                </div>
+
+                {/* Departure & Arrival Full Cards */}
+                <div className="grid sm:grid-cols-2 gap-3.5">
+                  {/* Departure Card */}
+                  <div className="rounded-2xl bg-[#F8FAFC] border border-slate-200/70 p-4 space-y-2.5">
+                    <div className="flex items-center gap-1.5 text-xs font-extrabold text-[#0B497D]">
+                      <PlaneTakeoff className="w-4 h-4 text-[#E6A23C]" />
+                      <span>{lang === 'ar' ? 'المغادرة' : 'Départ'}</span>
+                    </div>
+                    <div>
+                      <div className="text-2xl font-black text-[#0B497D] font-mono leading-none">
+                        {selectedFlight.departureIata}
+                        {selectedFlight.departureIcao && (
+                          <span className="text-xs text-slate-400 font-semibold ms-1.5">
+                            / {selectedFlight.departureIcao}
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-xs font-semibold text-slate-600 mt-1">
+                        {selectedFlight.departureAirport}
+                      </div>
+                    </div>
+                    <div className="pt-2 border-t border-slate-200/70 space-y-1 text-xs">
+                      <div className="flex justify-between">
+                        <span className="text-slate-500">{lang === 'ar' ? 'الوقت المجدول:' : 'Prévu :'}</span>
+                        <strong className="text-[#0B497D] font-mono">
+                          {formatTime(selectedFlight.departureScheduled || selectedFlight.departureTime)}
+                        </strong>
+                      </div>
+                      {selectedFlight.departureRevised && (
+                        <div className="flex justify-between">
+                          <span className="text-slate-500">{lang === 'ar' ? 'الوقت المحدّث:' : 'Estimé :'}</span>
+                          <strong className="text-[#C82A5B] font-mono">
+                            {formatTime(selectedFlight.departureRevised)}
+                          </strong>
+                        </div>
+                      )}
+                      {selectedFlight.departureRunway && (
+                        <div className="flex justify-between">
+                          <span className="text-slate-500">{lang === 'ar' ? 'الإقلاع الفعلي:' : 'Piste :'}</span>
+                          <strong className="text-emerald-700 font-mono">
+                            {formatTime(selectedFlight.departureRunway)}
+                          </strong>
+                        </div>
+                      )}
+                      <div className="flex justify-between">
+                        <span className="text-slate-500">{lang === 'ar' ? 'الصالة / البوابة:' : 'Terminal / Porte :'}</span>
+                        <strong className="text-[#0B497D]">
+                          {selectedFlight.departureTerminal || '—'} / {selectedFlight.departureGate || '—'}
+                        </strong>
+                      </div>
+                      {selectedFlight.departureCheckInDesk && (
+                        <div className="flex justify-between">
+                          <span className="text-slate-500">{lang === 'ar' ? 'كاونتر التسجيل:' : 'Comptoir :'}</span>
+                          <strong className="text-[#0B497D]">{selectedFlight.departureCheckInDesk}</strong>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Arrival Card */}
+                  <div className="rounded-2xl bg-[#F8FAFC] border border-slate-200/70 p-4 space-y-2.5">
+                    <div className="flex items-center gap-1.5 text-xs font-extrabold text-[#0B497D]">
+                      <PlaneLanding className="w-4 h-4 text-[#C82A5B]" />
+                      <span>{lang === 'ar' ? 'الوصول' : 'Arrivée'}</span>
+                    </div>
+                    <div>
+                      <div className="text-2xl font-black text-[#0B497D] font-mono leading-none">
+                        {selectedFlight.arrivalIata}
+                        {selectedFlight.arrivalIcao && (
+                          <span className="text-xs text-slate-400 font-semibold ms-1.5">
+                            / {selectedFlight.arrivalIcao}
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-xs font-semibold text-slate-600 mt-1">
+                        {selectedFlight.arrivalAirport}
+                      </div>
+                    </div>
+                    <div className="pt-2 border-t border-slate-200/70 space-y-1 text-xs">
+                      <div className="flex justify-between">
+                        <span className="text-slate-500">{lang === 'ar' ? 'الوقت المجدول:' : 'Prévu :'}</span>
+                        <strong className="text-[#0B497D] font-mono">
+                          {formatTime(selectedFlight.arrivalScheduled || selectedFlight.arrivalTime)}
+                        </strong>
+                      </div>
+                      {selectedFlight.arrivalRevised && (
+                        <div className="flex justify-between">
+                          <span className="text-slate-500">{lang === 'ar' ? 'الوقت المحدّث:' : 'Estimé :'}</span>
+                          <strong className="text-[#C82A5B] font-mono">
+                            {formatTime(selectedFlight.arrivalRevised)}
+                          </strong>
+                        </div>
+                      )}
+                      {selectedFlight.arrivalRunway && (
+                        <div className="flex justify-between">
+                          <span className="text-slate-500">{lang === 'ar' ? 'الهبوط الفعلي:' : 'Piste :'}</span>
+                          <strong className="text-emerald-700 font-mono">
+                            {formatTime(selectedFlight.arrivalRunway)}
+                          </strong>
+                        </div>
+                      )}
+                      <div className="flex justify-between">
+                        <span className="text-slate-500">{lang === 'ar' ? 'الصالة / البوابة:' : 'Terminal / Porte :'}</span>
+                        <strong className="text-[#0B497D]">
+                          {selectedFlight.arrivalTerminal || '—'} / {selectedFlight.arrivalGate || '—'}
+                        </strong>
+                      </div>
+                      {selectedFlight.arrivalBaggageBelt && (
+                        <div className="flex justify-between items-center">
+                          <span className="text-slate-500 inline-flex items-center gap-1">
+                            <Luggage className="w-3.5 h-3.5 text-[#E6A23C]" />
+                            {lang === 'ar' ? 'سير الأمتعة:' : 'Bagages :'}
+                          </span>
+                          <strong className="text-[#0B497D]">{selectedFlight.arrivalBaggageBelt}</strong>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Aircraft & Flight Extra Info */}
+                <div className="rounded-2xl bg-[#EEF5FC]/60 border border-[#0B497D]/10 p-4 space-y-2">
+                  <div className="flex items-center gap-1.5 text-xs font-extrabold text-[#0B497D]">
+                    <Info className="w-4 h-4 text-[#E6A23C]" />
+                    <span>{lang === 'ar' ? 'معلومات الطائرة والرحلة' : 'Informations appareil & vol'}</span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2.5 text-xs pt-1">
+                    <div>
+                      <div className="text-slate-500">{lang === 'ar' ? 'طراز الطائرة' : 'Appareil'}</div>
+                      <div className="font-extrabold text-[#0B497D] mt-0.5">
+                        {selectedFlight.aircraftModel || '—'}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-slate-500">{lang === 'ar' ? 'تسجيل الطائرة' : 'Immatriculation'}</div>
+                      <div className="font-extrabold font-mono text-[#0B497D] mt-0.5">
+                        {selectedFlight.aircraftReg || '—'}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-slate-500">{lang === 'ar' ? 'رمز شركة الطيران' : 'Code compagnie'}</div>
+                      <div className="font-extrabold font-mono text-[#0B497D] mt-0.5">
+                        {selectedFlight.airlineIata}
+                        {selectedFlight.airlineIcao ? ` / ${selectedFlight.airlineIcao}` : ''}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-slate-500">{lang === 'ar' ? 'حالة الرحلة التفصيلية' : 'Statut détaillé'}</div>
+                      <div className="font-extrabold text-[#0B497D] mt-0.5">
+                        {selectedFlight.rawStatus || st.label}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setSelectedFlight(null)}
+                  className="w-full py-3 rounded-2xl bg-[#0B497D] hover:bg-[#135591] text-white font-extrabold text-sm transition"
+                >
+                  {lang === 'ar' ? 'إغلاق' : 'Fermer'}
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }
