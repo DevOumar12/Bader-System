@@ -41,7 +41,10 @@ export async function POST(req: NextRequest) {
     const mimeType = body.mimeType || 'image/jpeg';
 
     const ai = new GoogleGenAI({ apiKey });
-    const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+    const preferredModel = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
+    const candidateModels = Array.from(
+      new Set([preferredModel, 'gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-2.5-flash'])
+    );
 
     const prompt = `You are an expert passport bio-data page reader for a Mauritanian Umrah travel agency (Mauritania / Maghreb / Arab / International passports).
 Read the ENTIRE passport bio-data page (Visual Inspection Zone + MRZ) even if the photo is tilted, rotated, or has glare — NEVER rely only on the MRZ lines!
@@ -76,27 +79,45 @@ Return ONLY valid JSON matching this schema (no markdown fences, no commentary):
   "line2": "optional 44-char MRZ line 2"
 }`;
 
-    const response = await ai.models.generateContent({
-      model,
-      contents: [
-        {
-          role: 'user',
-          parts: [
-            { text: prompt },
+    let response;
+    let lastError: unknown;
+    for (const model of candidateModels) {
+      try {
+        response = await ai.models.generateContent({
+          model,
+          contents: [
             {
-              inlineData: {
-                mimeType,
-                data: cleanBase64,
-              },
+              role: 'user',
+              parts: [
+                { text: prompt },
+                {
+                  inlineData: {
+                    mimeType,
+                    data: cleanBase64,
+                  },
+                },
+              ],
             },
           ],
-        },
-      ],
-      config: {
-        temperature: 0,
-        responseMimeType: 'application/json',
-      },
-    });
+          config: {
+            temperature: 0,
+            responseMimeType: 'application/json',
+          },
+        });
+        break;
+      } catch (err) {
+        lastError = err;
+        const msg = err instanceof Error ? err.message : String(err);
+        // Retry next model only if model is not found / unavailable
+        if (!msg.includes('404') && !msg.includes('NOT_FOUND') && !msg.includes('no longer available')) {
+          throw err;
+        }
+      }
+    }
+
+    if (!response) {
+      throw lastError instanceof Error ? lastError : new Error('All Gemini models failed');
+    }
 
     const rawText = response.text?.trim() || '';
     if (!rawText) {

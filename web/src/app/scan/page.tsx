@@ -201,6 +201,8 @@ export default function ScanPage() {
           setOcrNotice(
             'ملاحظة: مفتاح GEMINI_API_KEY غير مضاف في Vercel — تم استخدام القراءة المحلية (Tesseract). أضف مفتاح Gemini للحصول على قراءة كاملة لصفحة الجواز والاسم العربي بدقة 99%.'
           );
+        } else if (errJson.error) {
+          setOcrNotice(`تعذّر استخدام Gemini (${errJson.error}) — تم التحويل للقراءة المحلية.`);
         }
       }
     } catch {
