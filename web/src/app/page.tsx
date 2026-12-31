@@ -2,7 +2,16 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ChevronLeft, ChevronRight, Users } from 'lucide-react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  Users,
+  FileCheck2,
+  Clock,
+  ReceiptText,
+  Plane,
+  Wallet,
+} from 'lucide-react';
 import { useLanguage } from '@/components/LanguageProvider';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { demoStore } from '@/lib/demo-store';
@@ -81,31 +90,49 @@ export default function DashboardPage() {
       href: '/pilgrims',
       value: totalPilgrims,
       label: lang === 'ar' ? 'إجمالي المعتمرين' : 'Total Pèlerins',
+      icon: Users,
+      iconBg: 'bg-[#EBF3FB] text-[#0B497D] ring-[#0B497D]/10',
+      accentBar: 'from-[#0B497D] to-[#1D6EB0]',
     },
     {
       href: '/pilgrims',
       value: visasIssued,
       label: lang === 'ar' ? 'تأشيرات الصادرة' : 'Visas Émis',
+      icon: FileCheck2,
+      iconBg: 'bg-emerald-50 text-emerald-600 ring-emerald-600/15',
+      accentBar: 'from-emerald-500 to-teal-500',
     },
     {
       href: '/pilgrims',
       value: inProgress,
       label: lang === 'ar' ? 'قيد المعالجة' : 'En cours',
+      icon: Clock,
+      iconBg: 'bg-amber-50 text-[#D98B1F] ring-[#E6A23C]/20',
+      accentBar: 'from-[#E6A23C] to-amber-500',
     },
     {
       href: '/logs',
       value: invoicesCount,
       label: lang === 'ar' ? 'الفواتير' : 'Factures',
+      icon: ReceiptText,
+      iconBg: 'bg-sky-50 text-sky-700 ring-sky-700/15',
+      accentBar: 'from-sky-500 to-[#0B497D]',
     },
     {
       href: '/packages',
       value: ticketsCount,
       label: lang === 'ar' ? 'تذاكر السفر' : 'Billets',
+      icon: Plane,
+      iconBg: 'bg-rose-50 text-[#C82A5B] ring-[#C82A5B]/15',
+      accentBar: 'from-[#C82A5B] to-rose-400',
     },
     {
       href: '/pilgrims',
       value: debtsCount,
       label: lang === 'ar' ? 'دفتر الديون' : 'Créances',
+      icon: Wallet,
+      iconBg: 'bg-orange-50 text-orange-600 ring-orange-600/15',
+      accentBar: 'from-orange-500 to-[#E6A23C]',
     },
   ];
 
@@ -191,32 +218,42 @@ export default function DashboardPage() {
           </div>
         </Link>
 
-        {/* 2x3 Grid of 6 KPI Cards (exact match to design) */}
-        <section className="mt-8 grid grid-cols-3 gap-3 sm:gap-4">
-          {kpiCards.map((card) => (
-            <Link
-              key={card.label}
-              href={card.href}
-              className="group bg-[#F8FAFC] hover:bg-white rounded-[18px] p-3.5 sm:p-4 border border-slate-100/90 shadow-[0_6px_22px_rgba(11,73,125,0.045)] hover:shadow-[0_10px_28px_rgba(11,73,125,0.08)] transition flex flex-col justify-between min-h-[122px] sm:min-h-[136px]"
-            >
-              {/* Top Icon Badge (aligned to start/right in RTL, matching mockup) */}
-              <div className="flex justify-start">
-                <div className="w-8 h-8 rounded-lg bg-[#E9EEF4] flex items-center justify-center">
-                  <Users className="w-4 h-4 text-[#E6A23C]" strokeWidth={1.9} />
-                </div>
-              </div>
+        {/* 2x3 Grid of 6 Crisp KPI Cards with Function-Matched Icons */}
+        <section className="mt-7 grid grid-cols-3 gap-3 sm:gap-4">
+          {kpiCards.map((card) => {
+            const Icon = card.icon;
+            return (
+              <Link
+                key={card.label}
+                href={card.href}
+                className="group relative overflow-hidden bg-white rounded-[20px] p-3.5 sm:p-4 border border-slate-200/80 shadow-[0_8px_24px_rgba(11,73,125,0.07)] hover:shadow-[0_12px_30px_rgba(11,73,125,0.12)] hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-200 flex flex-col justify-between min-h-[126px] sm:min-h-[142px]"
+              >
+                {/* Subtle colored top edge highlight */}
+                <span
+                  className={`pointer-events-none absolute inset-x-4 top-0 h-[3px] rounded-b-full bg-gradient-to-r ${card.accentBar} opacity-75 group-hover:opacity-100 transition-opacity`}
+                />
 
-              {/* Big Number + Label */}
-              <div className="mt-3 text-start">
-                <div className="text-[26px] sm:text-[32px] font-black text-[#0B497D] leading-none tabular-nums">
-                  {loading ? '—' : card.value}
+                {/* Distinct Function-Matched Icon Badge */}
+                <div className="flex justify-start pt-0.5">
+                  <div
+                    className={`w-10 h-10 rounded-xl ring-1 ring-inset flex items-center justify-center shadow-2xs transition-transform duration-200 group-hover:scale-105 ${card.iconBg}`}
+                  >
+                    <Icon className="w-5 h-5" strokeWidth={2.1} />
+                  </div>
                 </div>
-                <div className="mt-2 text-[11px] sm:text-[13px] font-semibold text-slate-600 leading-tight truncate">
-                  {card.label}
+
+                {/* Crisp Bold Number + Clear Label */}
+                <div className="mt-3 text-start">
+                  <div className="text-[28px] sm:text-[34px] font-black text-[#0B497D] leading-none tabular-nums tracking-tight">
+                    {loading ? '—' : card.value}
+                  </div>
+                  <div className="mt-2 text-[11.5px] sm:text-[13px] font-bold text-[#334E68] leading-snug truncate">
+                    {card.label}
+                  </div>
                 </div>
-              </div>
-            </Link>
-          ))}
+              </Link>
+            );
+          })}
         </section>
       </div>
     </div>
