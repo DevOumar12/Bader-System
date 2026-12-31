@@ -63,6 +63,8 @@ export interface MrzParsedResult {
   lastName: string;
   firstNameAr?: string;
   lastNameAr?: string;
+  arabicSource?: 'passport_printed' | 'transliterated';
+  arabicCandidates?: string[];
   nationality: string;
   issuingState: string;
   birthDate: string; // YYYY-MM-DD

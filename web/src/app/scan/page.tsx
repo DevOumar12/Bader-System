@@ -21,9 +21,9 @@ import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { demoStore } from '@/lib/demo-store';
 import {
   evaluatePassportExpiry,
-  extractTd3LinesFromText,
   parseTd3MrzLines,
 } from '@/lib/mrz';
+import { runLocalPassportOcr } from '@/lib/passport-ocr';
 import { transliterateNameToArabic } from '@/lib/transliterate';
 import type { MrzParsedResult, NusukBroadcastPayload, UmrahPackage, WorkflowStatus } from '@/lib/types';
 import type { RealtimeChannel } from '@supabase/supabase-js';
@@ -45,7 +45,7 @@ export default function ScanPage() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const [ocrStatus, setOcrStatus] = useState<'idle' | 'gemini' | 'tesseract'>('idle');
+  const [ocrStatus, setOcrStatus] = useState<'idle' | 'gemini' | 'tesseract' | 'tesseract_ar'>('idle');
   const [ocrNotice, setOcrNotice] = useState<string | null>(null);
   const [mrzResult, setMrzResult] = useState<MrzParsedResult | null>(null);
 
@@ -141,15 +141,15 @@ export default function ScanPage() {
 
   const applyParsedMrz = (parsed: MrzParsedResult) => {
     setMrzResult(parsed);
-    setPassportNumber(parsed.passportNumber);
-    setFirstName(parsed.firstName);
-    setLastName(parsed.lastName);
+    if (parsed.passportNumber) setPassportNumber(parsed.passportNumber);
+    if (parsed.firstName) setFirstName(parsed.firstName);
+    if (parsed.lastName) setLastName(parsed.lastName);
     setFirstNameAr(parsed.firstNameAr || transliterateNameToArabic(parsed.firstName));
     setLastNameAr(parsed.lastNameAr || transliterateNameToArabic(parsed.lastName));
-    setNationality(parsed.nationality || 'MRT');
-    setBirthDate(parsed.birthDate);
-    setExpiryDate(parsed.expiryDate);
-    setGender(parsed.gender);
+    if (parsed.nationality) setNationality(parsed.nationality);
+    if (parsed.birthDate) setBirthDate(parsed.birthDate);
+    if (parsed.expiryDate) setExpiryDate(parsed.expiryDate);
+    if (parsed.gender) setGender(parsed.gender);
   };
 
   const compressImageDataUrl = (dataUrl: string, maxWidth = 1600): Promise<string> => {
@@ -207,27 +207,25 @@ export default function ScanPage() {
       // Fall through to offline Tesseract.js fallback
     }
 
-    // 2. Offline Fallback: Tesseract.js + mrz npm package
+    // 2. Offline Fallback: Full-page Tesseract.js (Preprocessed MRZ + Arabic VIZ)
     try {
       setOcrStatus('tesseract');
-      const { createWorker } = await import('tesseract.js');
-      const worker = await createWorker('eng');
-      await worker.setParameters({
-        tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789<',
+      const parsed = await runLocalPassportOcr(dataUrl, (stage) => {
+        setOcrStatus(stage === 'arabic' ? 'tesseract_ar' : 'tesseract');
       });
-      const {
-        data: { text },
-      } = await worker.recognize(dataUrl);
-      await worker.terminate();
 
-      const lines = extractTd3LinesFromText(text);
-      if (lines) {
-        const parsed = parseTd3MrzLines(lines[0], lines[1], 'tesseract');
+      if (parsed) {
         applyParsedMrz(parsed);
+        if (parsed.warnings.includes('mrz_not_detected_arabic_only')) {
+          setFeedback({
+            type: 'error',
+            text: 'تم استخراج النص العربي من الجواز، لكن أسطر الـ MRZ غير واضحة. يرجى إكمال رقم الجواز والتواريخ أو إعادة التصوير بإضاءة أفضل.',
+          });
+        }
       } else {
         setFeedback({
           type: 'error',
-          text: 'Could not detect clear MRZ lines. Please retake the photo with good lighting or edit manually.',
+          text: 'تعذّر قراءة بيانات الجواز بوضوح. يرجى تصوير صفحة الجواز كاملة بإضاءة جيدة وبدون انعكاس، أو التعديل يدوياً.',
         });
       }
     } catch (err) {
@@ -545,11 +543,23 @@ export default function ScanPage() {
           {cameraOpen && (
             <div className="relative rounded-xl overflow-hidden bg-black aspect-[4/3]">
               <video ref={videoRef} playsInline muted className="w-full h-full object-cover" />
-              {/* MRZ alignment guide box */}
-              <div className="pointer-events-none absolute inset-x-4 bottom-14 h-16 border-2 border-[#E5C158] rounded-lg bg-[#E5C158]/10 flex items-center justify-center">
-                <span className="text-[10px] font-mono text-[#E5C158] bg-black/60 px-2 py-0.5 rounded">
-                  P&lt;MRT... MRZ ZONE
-                </span>
+              {/* Full passport bio-data page alignment frame (Arabic VIZ + MRZ) */}
+              <div className="pointer-events-none absolute inset-3 bottom-14 border-2 border-[#E5C158] rounded-xl bg-[#E5C158]/5 flex flex-col justify-between p-2">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="w-16 h-20 border border-dashed border-white/60 rounded bg-black/30 flex items-center justify-center text-[9px] text-white/80 text-center">
+                    صورة
+                  </div>
+                  <div className="flex-1 text-right">
+                    <span className="inline-block text-[10px] font-bold text-[#E5C158] bg-black/65 px-2 py-0.5 rounded">
+                      ضع صفحة الجواز كاملة (الاسم العربي + البيانات)
+                    </span>
+                  </div>
+                </div>
+                <div className="h-9 border border-dashed border-[#E5C158]/80 rounded bg-black/35 flex items-center justify-center">
+                  <span className="text-[9px] font-mono text-[#E5C158]">
+                    P&lt;MRT... MRZ
+                  </span>
+                </div>
               </div>
               <div className="absolute inset-x-0 bottom-2 flex items-center justify-center gap-3">
                 <button
@@ -584,7 +594,11 @@ export default function ScanPage() {
             <div className="flex items-center gap-2.5 p-3 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 text-xs font-medium">
               <Loader2 className="w-4 h-4 animate-spin shrink-0" />
               <span>
-                {ocrStatus === 'gemini' ? t.scan.extractingGemini : t.scan.extractingTesseract}
+                {ocrStatus === 'gemini'
+                  ? t.scan.extractingGemini
+                  : ocrStatus === 'tesseract_ar'
+                    ? t.scan.extractingArabic
+                    : t.scan.extractingTesseract}
               </span>
             </div>
           )}
@@ -702,10 +716,25 @@ export default function ScanPage() {
             </div>
 
             <div className="sm:col-span-2 grid sm:grid-cols-2 gap-4 p-3.5 rounded-2xl bg-[#EEF4FB]/70 border border-[#134486]/15">
-              <div className="sm:col-span-2 flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-[#134486]">
-                  الأسماء بالعربي لمنصة نسك • Noms en Arabe (Nusuk)
-                </span>
+              <div className="sm:col-span-2 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-bold text-[#134486]">
+                    الأسماء بالعربي لمنصة نسك • Noms en Arabe (Nusuk)
+                  </span>
+                  {mrzResult?.arabicSource && (
+                    <span
+                      className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                        mrzResult.arabicSource === 'passport_printed'
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          : 'bg-amber-50 text-amber-800 border-amber-200'
+                      }`}
+                    >
+                      {mrzResult.arabicSource === 'passport_printed'
+                        ? `✓ ${t.scan.arabicFromPassport}`
+                        : t.scan.arabicTransliterated}
+                    </span>
+                  )}
+                </div>
                 <button
                   type="button"
                   onClick={() => {
@@ -744,6 +773,39 @@ export default function ScanPage() {
                   className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-sm focus:outline-none focus:border-[#134486]"
                 />
               </div>
+
+              {mrzResult?.arabicCandidates && mrzResult.arabicCandidates.length > 0 && (
+                <div className="sm:col-span-2 pt-2 border-t border-[#134486]/10 space-y-1.5">
+                  <div className="text-[11px] font-semibold text-slate-600">
+                    {t.scan.arabicCandidatesHint}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {mrzResult.arabicCandidates.map((cand) => (
+                      <div
+                        key={cand}
+                        dir="rtl"
+                        className="inline-flex items-center gap-1 bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs shadow-2xs"
+                      >
+                        <span className="font-semibold text-[#0B1F3A]">{cand}</span>
+                        <button
+                          type="button"
+                          onClick={() => setFirstNameAr(cand)}
+                          className="text-[10px] px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 hover:bg-blue-600 hover:text-white transition"
+                        >
+                          الاسم
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setLastNameAr(cand)}
+                          className="text-[10px] px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 hover:bg-rose-600 hover:text-white transition"
+                        >
+                          العائلة
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
 
             <div>

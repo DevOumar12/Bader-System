@@ -13,6 +13,7 @@ interface GeminiPassportJson {
   lastName?: string;
   firstNameAr?: string;
   lastNameAr?: string;
+  arabicPrintedOnPassport?: boolean;
   nationality?: string;
   birthDate?: string;
   expiryDate?: string;
@@ -21,7 +22,7 @@ interface GeminiPassportJson {
 
 export async function POST(req: NextRequest) {
   try {
-    const apiKey = process.env.GEMINI_API_KEY;
+    const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
     if (!apiKey || apiKey === 'your-gemini-api-key') {
       return NextResponse.json(
         { error: 'GEMINI_API_KEY_NOT_CONFIGURED', fallbackSuggested: true },
@@ -42,20 +43,27 @@ export async function POST(req: NextRequest) {
     const ai = new GoogleGenAI({ apiKey });
     const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
 
-    const prompt = `You are an expert passport bio-data page reader for an Umrah travel agency (Mauritania / Arab / International passports).
-Read the ENTIRE passport bio-data page — DO NOT rely only on the MRZ lines at the bottom!
-1. Read Surname (lastName) and Given Names (firstName) primarily from the clearly printed Visual Inspection Zone (upper bio-data fields), cross-checked with the MRZ. Never include '<' filler characters or OCR noise.
-2. Read the printed Arabic Given Name (firstNameAr) and Arabic Family/Surname (lastNameAr) directly from the passport if printed in Arabic; otherwise provide an accurate Arabic transliteration suitable for the Saudi Nusuk portal.
-3. Read passportNumber, nationality (3-letter ICAO code e.g. MRT, MAR, SEN, SAU), birthDate (YYYY-MM-DD), expiryDate (YYYY-MM-DD), and gender (M or F).
-4. Also transcribe the two 44-character MRZ lines (line1, line2) if legible for check-digit verification.
+    const prompt = `You are an expert passport bio-data page reader for a Mauritanian Umrah travel agency (Mauritania / Maghreb / Arab / International passports).
+Read the ENTIRE passport bio-data page (Visual Inspection Zone + MRZ) even if the photo is tilted, rotated, or has glare — NEVER rely only on the MRZ lines!
+
+CRITICAL PRIORITY — ARABIC NAME:
+1. Carefully inspect the upper/right Visual Inspection Zone (VIZ) for the **printed Arabic name** (e.g. "اللقب / الاسم العائلي / النسب" for lastNameAr, and "الاسم الشخصي / الاسم / الأسماء" for firstNameAr, or a single Arabic full-name field split into firstNameAr and lastNameAr).
+2. Copy the EXACT printed Arabic spelling from the passport into "firstNameAr" and "lastNameAr", and set "arabicPrintedOnPassport": true.
+3. ONLY if the passport has NO Arabic text printed on it at all, provide an accurate Arabic transliteration suitable for the Saudi Nusuk portal and set "arabicPrintedOnPassport": false.
+
+OTHER FIELDS:
+4. Read Surname (lastName) and Given Names (firstName) in Latin UPPERCASE primarily from the clearly printed Visual Inspection Zone, cross-checked with MRZ. Never include '<' filler characters or OCR noise.
+5. Read passportNumber, nationality (3-letter ICAO code e.g. MRT, MAR, SEN, DZA, TUN, EGY, SAU), birthDate (YYYY-MM-DD), expiryDate (YYYY-MM-DD), and gender (M or F).
+6. Also transcribe the two 44-character MRZ lines (line1, line2) if legible for ICAO check-digit verification.
 
 Return ONLY valid JSON matching this schema (no markdown fences, no commentary):
 {
   "passportNumber": "string",
   "firstName": "UPPERCASE GIVEN NAMES",
   "lastName": "UPPERCASE SURNAME",
-  "firstNameAr": "الاسم الأول بالعربي",
-  "lastNameAr": "اسم العائلة بالعربي",
+  "firstNameAr": "الاسم الشخصي بالعربي كما هو مطبوع في الجواز",
+  "lastNameAr": "اللقب أو اسم العائلة بالعربي كما هو مطبوع في الجواز",
+  "arabicPrintedOnPassport": true,
   "nationality": "3-letter ICAO code",
   "birthDate": "YYYY-MM-DD",
   "expiryDate": "YYYY-MM-DD",
@@ -96,9 +104,13 @@ Return ONLY valid JSON matching this schema (no markdown fences, no commentary):
 
     const vizFirst = (extracted.firstName || '').replace(/<+/g, ' ').trim().toUpperCase();
     const vizLast = (extracted.lastName || '').replace(/<+/g, ' ').trim().toUpperCase();
+    const arabicSource: 'passport_printed' | 'transliterated' =
+      extracted.arabicPrintedOnPassport && (extracted.firstNameAr?.trim() || extracted.lastNameAr?.trim())
+        ? 'passport_printed'
+        : 'transliterated';
 
     // If MRZ lines are also present, use them for ICAO check-digit verification,
-    // while ALWAYS preferring the clean full-page visual names (VIZ) & Arabic text!
+    // while ALWAYS preferring the clean full-page visual names (VIZ) & printed Arabic text!
     if (extracted.line1 && extracted.line2 && extracted.line1.length >= 34 && extracted.line2.length >= 34) {
       const mrzParsed = parseTd3MrzLines(extracted.line1, extracted.line2, 'gemini');
       const finalFirst = vizFirst || mrzParsed.firstName;
@@ -111,6 +123,7 @@ Return ONLY valid JSON matching this schema (no markdown fences, no commentary):
           lastName: finalLast,
           firstNameAr: extracted.firstNameAr?.trim() || transliterateNameToArabic(finalFirst),
           lastNameAr: extracted.lastNameAr?.trim() || transliterateNameToArabic(finalLast),
+          arabicSource,
           nationality: (extracted.nationality || mrzParsed.nationality).toUpperCase().trim(),
           birthDate: extracted.birthDate || mrzParsed.birthDate,
           expiryDate: extracted.expiryDate || mrzParsed.expiryDate,
@@ -128,6 +141,7 @@ Return ONLY valid JSON matching this schema (no markdown fences, no commentary):
         lastName: vizLast,
         firstNameAr: extracted.firstNameAr?.trim() || transliterateNameToArabic(vizFirst),
         lastNameAr: extracted.lastNameAr?.trim() || transliterateNameToArabic(vizLast),
+        arabicSource,
         nationality: (extracted.nationality || '').toUpperCase().trim(),
         issuingState: (extracted.nationality || '').toUpperCase().trim(),
         birthDate: extracted.birthDate || '',
