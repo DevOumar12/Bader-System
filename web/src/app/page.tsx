@@ -2,220 +2,223 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import {
-  ScanLine,
-  Users,
-  CheckCircle2,
-  FileCheck2,
-  Clock,
-  ChevronRight,
-  ChevronLeft,
-  ArrowRight,
-  ArrowLeft,
-  Briefcase,
-  Bell,
-  MessageCircle,
-} from 'lucide-react';
+import { ChevronLeft, ChevronRight, Users } from 'lucide-react';
 import { useLanguage } from '@/components/LanguageProvider';
-import { StatusBadge } from '@/components/StatusBadge';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { demoStore } from '@/lib/demo-store';
-import type { Pilgrim } from '@/lib/types';
+import type { Pilgrim, UmrahPackage } from '@/lib/types';
+
+function PassportScannerBadgeIcon() {
+  return (
+    <svg
+      viewBox="0 0 28 28"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="w-6 h-6 text-[#E6A23C]"
+    >
+      {/* Top-left corner */}
+      <path d="M5 10V7.5A2.5 2.5 0 0 1 7.5 5H10" />
+      {/* Top-right corner */}
+      <path d="M18 5h2.5A2.5 2.5 0 0 1 23 7.5V10" />
+      {/* Bottom-left corner */}
+      <path d="M5 18v2.5A2.5 2.5 0 0 0 7.5 23H10" />
+      {/* Bottom-right corner */}
+      <path d="M18 23h2.5a2.5 2.5 0 0 0 2.5-2.5V18" />
+      {/* Center scan line */}
+      <line x1="6.5" y1="14" x2="21.5" y2="14" />
+    </svg>
+  );
+}
 
 export default function DashboardPage() {
-  const { t, dir } = useLanguage();
+  const { dir, lang } = useLanguage();
   const [pilgrims, setPilgrims] = useState<Pilgrim[]>([]);
+  const [packages, setPackages] = useState<UmrahPackage[]>([]);
+  const [logsCount, setLogsCount] = useState<number>(0);
   const [loading, setLoading] = useState(true);
 
   const ChevronIcon = dir === 'rtl' ? ChevronLeft : ChevronRight;
-  const ArrowIcon = dir === 'rtl' ? ArrowLeft : ArrowRight;
 
   useEffect(() => {
     async function load() {
       const supabase = getSupabaseBrowserClient();
       if (!supabase) {
         setPilgrims(demoStore.getPilgrims());
+        setPackages(demoStore.getPackages());
+        setLogsCount(demoStore.getLogs().length);
         setLoading(false);
         return;
       }
 
-      const { data } = await supabase
-        .from('pilgrims')
-        .select('*, umrah_packages(name)')
-        .order('created_at', { ascending: false })
-        .limit(50);
+      const [pilgrimsRes, packagesRes, logsRes] = await Promise.all([
+        supabase.from('pilgrims').select('*, umrah_packages(name)').order('created_at', { ascending: false }),
+        supabase.from('umrah_packages').select('*'),
+        supabase.from('notification_logs').select('id', { count: 'exact', head: true }),
+      ]);
 
-      setPilgrims((data as Pilgrim[]) || []);
+      setPilgrims((pilgrimsRes.data as Pilgrim[]) || []);
+      setPackages((packagesRes.data as UmrahPackage[]) || []);
+      setLogsCount(logsRes.count ?? 0);
       setLoading(false);
     }
     load();
   }, []);
 
-  const total = pilgrims.length;
-  const issued = pilgrims.filter((p) => p.visa_status === 'issued' || p.visa_status === 'notified').length;
-  const notified = pilgrims.filter((p) => p.visa_status === 'notified').length;
-  const pending = pilgrims.filter((p) => p.visa_status === 'pending').length;
+  const totalPilgrims = pilgrims.length;
+  const visasIssued = pilgrims.filter(
+    (p) => p.visa_status === 'issued' || p.visa_status === 'notified'
+  ).length;
+  const inProgress = pilgrims.filter((p) => p.visa_status === 'pending').length;
+  const invoicesCount = logsCount;
+  const ticketsCount = packages.length;
+  const debtsCount = pilgrims.filter((p) => p.workflow_status === 'NeedsCorrection').length;
 
-  const stats = [
-    { label: t.dashboard.totalPilgrims, value: total, icon: Users, bg: 'bg-[#EEF4FB] text-[#134486]' },
-    { label: t.dashboard.pendingNusuk, value: pending, icon: Clock, bg: 'bg-amber-50 text-[#C88A2E]' },
-    { label: t.dashboard.visasIssued, value: issued, icon: FileCheck2, bg: 'bg-emerald-50 text-emerald-600' },
-    { label: t.dashboard.notified, value: notified, icon: CheckCircle2, bg: 'bg-rose-50 text-[#B82952]' },
+  const kpiCards = [
+    {
+      href: '/pilgrims',
+      value: totalPilgrims,
+      label: lang === 'ar' ? 'إجمالي المعتمرين' : 'Total Pèlerins',
+    },
+    {
+      href: '/pilgrims',
+      value: visasIssued,
+      label: lang === 'ar' ? 'تأشيرات الصادرة' : 'Visas Émis',
+    },
+    {
+      href: '/pilgrims',
+      value: inProgress,
+      label: lang === 'ar' ? 'قيد المعالجة' : 'En cours',
+    },
+    {
+      href: '/logs',
+      value: invoicesCount,
+      label: lang === 'ar' ? 'الفواتير' : 'Factures',
+    },
+    {
+      href: '/packages',
+      value: ticketsCount,
+      label: lang === 'ar' ? 'تذاكر السفر' : 'Billets',
+    },
+    {
+      href: '/pilgrims',
+      value: debtsCount,
+      label: lang === 'ar' ? 'دفتر الديون' : 'Créances',
+    },
   ];
 
-  const quickPills = [
-    { href: '/scan', label: t.nav.scan, icon: ScanLine, iconColor: 'text-[#134486]' },
-    { href: '/pilgrims', label: t.nav.pilgrims, icon: Users, iconColor: 'text-[#B82952]' },
-    { href: '/packages', label: t.nav.packages, icon: Briefcase, iconColor: 'text-[#C88A2E]' },
-    { href: '/logs', label: t.nav.logs, icon: Bell, iconColor: 'text-emerald-600' },
-  ];
+  const openMobileMenu = () => {
+    window.dispatchEvent(new Event('abk-open-drawer'));
+  };
 
   return (
-    <div className="space-y-6">
-      {/* Greeting Header */}
-      <section className="flex items-center justify-between gap-4">
-        <div>
-          <h1 className="text-xl md:text-2xl font-bold text-[#0F2942] tracking-tight">
-            {t.dashboard.title}
-          </h1>
-          <p className="text-xs md:text-sm text-slate-400 mt-0.5">{t.dashboard.subtitle}</p>
-        </div>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src="/icons/abk-logo.png"
-          alt="ABK"
-          className="hidden sm:block w-14 h-14 rounded-full object-contain bg-white p-1 border border-slate-100 shadow-xs shrink-0"
-        />
-      </section>
-
-      {/* Horizontal Quick Pill Chips (Clean Travel-App Style) */}
-      <section className="flex items-center gap-2.5 overflow-x-auto no-scrollbar pb-1">
-        {quickPills.map((pill) => {
-          const Icon = pill.icon;
-          return (
-            <Link
-              key={pill.href}
-              href={pill.href}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-white border border-slate-200/70 shadow-[0_2px_8px_rgba(15,41,66,0.03)] hover:border-[#134486]/30 text-xs font-semibold text-[#0F2942] whitespace-nowrap transition shrink-0"
-            >
-              <Icon className={`w-4 h-4 ${pill.iconColor}`} />
-              <span>{pill.label}</span>
-            </Link>
-          );
-        })}
-      </section>
-
-      {/* Featured Atmospheric Hero Banner Card (Omra Card Style) */}
-      <Link
-        href="/scan"
-        className="group relative block rounded-[24px] overflow-hidden bg-gradient-to-br from-[#132945] via-[#1C3B63] to-[#233252] text-white p-6 md:p-8 shadow-[0_10px_30px_rgba(15,41,66,0.14)] transition hover:shadow-[0_14px_36px_rgba(15,41,66,0.18)]"
-      >
-        <div className="pointer-events-none absolute -end-12 -top-12 w-56 h-56 rounded-full bg-[#C88A2E]/15 blur-2xl" />
-        <div className="pointer-events-none absolute -bottom-16 start-1/3 w-64 h-64 rounded-full bg-[#B82952]/15 blur-3xl" />
-
-        <div className="relative z-10 max-w-xl space-y-2.5">
-          <div className="text-xl md:text-2xl font-bold tracking-tight">
-            {t.dashboard.quickScan}
-          </div>
-          <p className="text-xs md:text-sm text-slate-200/90 leading-relaxed">
-            {t.dashboard.quickScanDesc}
-          </p>
-          <div className="pt-2 inline-flex items-center gap-1.5 text-sm font-semibold text-[#E8B25D] group-hover:gap-2.5 transition-all">
-            <span>{t.nav.scan}</span>
-            <ArrowIcon className="w-4 h-4" />
-          </div>
-        </div>
-      </Link>
-
-      {/* Minimalist KPI Stat Cards */}
-      <section className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-        {stats.map((stat) => {
-          const Icon = stat.icon;
-          return (
-            <div key={stat.label} className="abk-card p-4 md:p-5 flex flex-col justify-between gap-3">
-              <div className={`w-10 h-10 rounded-2xl flex items-center justify-center ${stat.bg}`}>
-                <Icon className="w-5 h-5" strokeWidth={1.9} />
-              </div>
-              <div>
-                <div className="text-2xl font-bold text-[#0F2942] leading-none">
-                  {loading ? '—' : stat.value}
-                </div>
-                <div className="text-xs text-slate-400 font-medium mt-1.5">{stat.label}</div>
-              </div>
-            </div>
-          );
-        })}
-      </section>
-
-      {/* Minimalist Action Row Card (Advisor / Visa Delivery Style) */}
-      <Link
-        href="/pilgrims"
-        className="abk-card p-4 md:p-5 flex items-center justify-between gap-4 hover:border-slate-300/80 transition"
-      >
-        <div className="flex items-center gap-3.5 min-w-0">
-          <div className="w-11 h-11 rounded-full bg-[#F1F5F9] text-[#0F2942] flex items-center justify-center shrink-0">
-            <MessageCircle className="w-5 h-5" strokeWidth={1.8} />
-          </div>
-          <div className="min-w-0">
-            <div className="font-semibold text-sm text-[#0F2942] truncate">
-              {t.dashboard.managePilgrims}
-            </div>
-            <div className="text-xs text-slate-400 truncate mt-0.5">
-              {t.dashboard.managePilgrimsDesc}
-            </div>
-          </div>
-        </div>
-        <ChevronIcon className="w-5 h-5 text-slate-400 shrink-0" />
-      </Link>
-
-      {/* Recent Pilgrims Clean List */}
-      <section className="space-y-3">
-        <div className="flex items-center justify-between px-1">
-          <h2 className="font-bold text-base text-[#0F2942]">{t.dashboard.recentPilgrims}</h2>
-          <Link
-            href="/pilgrims"
-            className="inline-flex items-center gap-0.5 text-xs font-semibold text-[#C88A2E] hover:underline"
+    <div
+      className="min-h-screen w-full bg-white bg-no-repeat bg-top bg-[length:100%_auto]"
+      style={{ backgroundImage: "url('/images/makkah-bg.jpg')" }}
+    >
+      <div className="max-w-lg md:max-w-2xl mx-auto px-5 pt-7 pb-10">
+        {/* Top Row: Hamburger Menu (Right in RTL) + "ياعون الله" Calligraphy (Left in RTL) */}
+        <div className="flex items-center justify-between">
+          <button
+            type="button"
+            onClick={openMobileMenu}
+            aria-label="Menu"
+            className="md:hidden p-1.5 -ms-1.5 rounded-xl text-[#0B497D] hover:bg-white/40 transition"
           >
-            <span>{t.dashboard.viewAll}</span>
-            <ChevronIcon className="w-4 h-4" />
-          </Link>
+            <svg
+              viewBox="0 0 28 22"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.4"
+              strokeLinecap="round"
+              className="w-7 h-5"
+            >
+              <line x1="2" y1="3" x2="26" y2="3" />
+              <line x1="2" y1="11" x2="26" y2="11" />
+              <line x1="2" y1="19" x2="26" y2="19" />
+            </svg>
+          </button>
+          <div className="hidden md:block" />
+
+          <span className="font-ruqaa text-[22px] sm:text-2xl text-[#0B497D] select-none tracking-normal">
+            ياعون الله
+          </span>
         </div>
 
-        <div className="abk-card overflow-hidden">
-          {pilgrims.length === 0 ? (
-            <div className="p-8 text-center text-sm text-slate-400">{t.dashboard.noPilgrims}</div>
-          ) : (
-            <div className="divide-y divide-slate-100">
-              {pilgrims.slice(0, 6).map((p) => (
-                <Link
-                  key={p.id}
-                  href="/pilgrims"
-                  className="flex items-center justify-between gap-3 px-4 md:px-5 py-3.5 hover:bg-slate-50/70 transition"
-                >
-                  <div className="min-w-0">
-                    <div className="font-semibold text-sm text-[#0F2942] truncate">
-                      {p.first_name} {p.last_name}
-                    </div>
-                    <div className="text-xs text-slate-400 mt-0.5 flex items-center gap-2">
-                      <span className="font-mono">{p.passport_number}</span>
-                      {p.umrah_packages?.name && (
-                        <>
-                          <span>•</span>
-                          <span className="truncate">{p.umrah_packages.name}</span>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <StatusBadge status={p.workflow_status} />
-                    <ChevronIcon className="w-4 h-4 text-slate-300" />
-                  </div>
-                </Link>
-              ))}
-            </div>
-          )}
+        {/* Agency Heading Block */}
+        <div className="mt-7 sm:mt-9 text-start">
+          <h1 className="text-[34px] sm:text-[42px] font-black text-[#0B497D] leading-[1.15] tracking-tight">
+            {lang === 'ar' ? 'وكالة بدر الكبرى' : 'Agence Badr Al Koubra'}
+          </h1>
+          <p className="text-[20px] sm:text-[24px] font-bold text-[#C82A5B] mt-1 leading-snug">
+            {lang === 'ar' ? 'للسفريات والحج والعمرة' : 'Voyages, Hajj & Omra'}
+          </p>
         </div>
-      </section>
+
+        {/* Featured Deep-Blue Passport Scan Card with Exact Mauritanian Passport */}
+        <Link
+          href="/scan"
+          className="group relative mt-7 sm:mt-8 block rounded-[18px] bg-gradient-to-l from-[#0B497D] via-[#0C4E85] to-[#0E548E] px-5 py-5 sm:px-7 sm:py-6 shadow-[0_14px_34px_rgba(11,73,125,0.22)] hover:shadow-[0_18px_40px_rgba(11,73,125,0.28)] transition overflow-hidden"
+        >
+          <div className="flex items-center justify-between gap-3">
+            {/* Start (Right in RTL): Scanner Icon + Title + Golden CTA */}
+            <div className="flex-1 min-w-0 flex flex-col items-start text-start z-10">
+              <div className="w-12 h-12 rounded-xl bg-white/10 border border-white/10 flex items-center justify-center">
+                <PassportScannerBadgeIcon />
+              </div>
+
+              <div className="mt-3.5 text-[19px] sm:text-[23px] font-extrabold text-white leading-snug">
+                {lang === 'ar' ? 'مسح جواز سفر جديد' : 'Scanner un passeport'}
+              </div>
+
+              <div className="mt-1.5 inline-flex items-center gap-1 text-[17px] sm:text-[19px] font-bold text-[#E6A23C] group-hover:gap-2 transition-all">
+                <span>{lang === 'ar' ? 'مسح الجواز' : 'Scanner'}</span>
+                <ChevronIcon className="w-5 h-5" strokeWidth={2.5} />
+              </div>
+            </div>
+
+            {/* End (Left in RTL): Exact Mauritanian Passport 3D PNG */}
+            <div className="shrink-0 flex items-center justify-center ps-1">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/images/mrt-passport.png"
+                alt="جواز سفر موريتاني"
+                className="h-[126px] sm:h-[154px] w-auto object-contain select-none drop-shadow-[0_12px_16px_rgba(0,0,0,0.45)] group-hover:scale-[1.03] transition-transform duration-300"
+              />
+            </div>
+          </div>
+        </Link>
+
+        {/* 2x3 Grid of 6 KPI Cards (exact match to design) */}
+        <section className="mt-8 grid grid-cols-3 gap-3 sm:gap-4">
+          {kpiCards.map((card) => (
+            <Link
+              key={card.label}
+              href={card.href}
+              className="group bg-[#F8FAFC] hover:bg-white rounded-[18px] p-3.5 sm:p-4 border border-slate-100/90 shadow-[0_6px_22px_rgba(11,73,125,0.045)] hover:shadow-[0_10px_28px_rgba(11,73,125,0.08)] transition flex flex-col justify-between min-h-[122px] sm:min-h-[136px]"
+            >
+              {/* Top Icon Badge (aligned to start/right in RTL, matching mockup) */}
+              <div className="flex justify-start">
+                <div className="w-8 h-8 rounded-lg bg-[#E9EEF4] flex items-center justify-center">
+                  <Users className="w-4 h-4 text-[#E6A23C]" strokeWidth={1.9} />
+                </div>
+              </div>
+
+              {/* Big Number + Label */}
+              <div className="mt-3 text-start">
+                <div className="text-[26px] sm:text-[32px] font-black text-[#0B497D] leading-none tabular-nums">
+                  {loading ? '—' : card.value}
+                </div>
+                <div className="mt-2 text-[11px] sm:text-[13px] font-semibold text-slate-600 leading-tight truncate">
+                  {card.label}
+                </div>
+              </div>
+            </Link>
+          ))}
+        </section>
+      </div>
     </div>
   );
 }
