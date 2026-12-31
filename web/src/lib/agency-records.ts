@@ -1,0 +1,157 @@
+'use client';
+
+export interface InvoiceRecord {
+  id: string;
+  invoiceNumber: string;
+  clientName: string;
+  phone: string;
+  service: string;
+  amount: number;
+  currency: 'MRU' | 'SAR' | 'EUR' | 'USD';
+  status: 'paid' | 'pending';
+  date: string;
+}
+
+export interface TicketRecord {
+  id: string;
+  passengerName: string;
+  airline: string;
+  pnr: string;
+  fromAirport: string;
+  toAirport: string;
+  travelDate: string;
+  price: number;
+  currency: 'MRU' | 'SAR' | 'EUR' | 'USD';
+  status: 'confirmed' | 'pending' | 'cancelled';
+}
+
+export interface DebtRecord {
+  id: string;
+  clientName: string;
+  phone: string;
+  reason: string;
+  totalAmount: number;
+  paidAmount: number;
+  currency: 'MRU' | 'SAR' | 'EUR' | 'USD';
+  dueDate: string;
+  status: 'open' | 'settled';
+}
+
+const KEYS = {
+  invoices: 'abk_invoices_v1',
+  tickets: 'abk_tickets_v1',
+  debts: 'abk_debts_v1',
+};
+
+function safeRead<T>(key: string, fallback: T[]): T[] {
+  if (typeof window === 'undefined') return fallback;
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function safeWrite<T>(key: string, items: T[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(key, JSON.stringify(items));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export const agencyRecords = {
+  // Invoices
+  getInvoices(): InvoiceRecord[] {
+    return safeRead<InvoiceRecord>(KEYS.invoices, []);
+  },
+  saveInvoices(items: InvoiceRecord[]) {
+    safeWrite(KEYS.invoices, items);
+  },
+  addInvoice(input: Omit<InvoiceRecord, 'id' | 'invoiceNumber'>): InvoiceRecord {
+    const existing = this.getInvoices();
+    const num = `INV-${String(existing.length + 101).padStart(4, '0')}`;
+    const item: InvoiceRecord = {
+      ...input,
+      id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
+      invoiceNumber: num,
+    };
+    this.saveInvoices([item, ...existing]);
+    return item;
+  },
+  toggleInvoiceStatus(id: string) {
+    const updated = this.getInvoices().map((inv) =>
+      inv.id === id ? { ...inv, status: inv.status === 'paid' ? ('pending' as const) : ('paid' as const) } : inv
+    );
+    this.saveInvoices(updated);
+    return updated;
+  },
+  deleteInvoice(id: string) {
+    const updated = this.getInvoices().filter((inv) => inv.id !== id);
+    this.saveInvoices(updated);
+    return updated;
+  },
+
+  // Flight Tickets
+  getTickets(): TicketRecord[] {
+    return safeRead<TicketRecord>(KEYS.tickets, []);
+  },
+  saveTickets(items: TicketRecord[]) {
+    safeWrite(KEYS.tickets, items);
+  },
+  addTicket(input: Omit<TicketRecord, 'id'>): TicketRecord {
+    const existing = this.getTickets();
+    const item: TicketRecord = {
+      ...input,
+      id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
+    };
+    this.saveTickets([item, ...existing]);
+    return item;
+  },
+  deleteTicket(id: string) {
+    const updated = this.getTickets().filter((t) => t.id !== id);
+    this.saveTickets(updated);
+    return updated;
+  },
+
+  // Debts Ledger
+  getDebts(): DebtRecord[] {
+    return safeRead<DebtRecord>(KEYS.debts, []);
+  },
+  saveDebts(items: DebtRecord[]) {
+    safeWrite(KEYS.debts, items);
+  },
+  addDebt(input: Omit<DebtRecord, 'id' | 'status'>): DebtRecord {
+    const existing = this.getDebts();
+    const status: 'open' | 'settled' = input.paidAmount >= input.totalAmount ? 'settled' : 'open';
+    const item: DebtRecord = {
+      ...input,
+      status,
+      id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
+    };
+    this.saveDebts([item, ...existing]);
+    return item;
+  },
+  settleDebt(id: string) {
+    const updated = this.getDebts().map((d) =>
+      d.id === id
+        ? {
+            ...d,
+            paidAmount: d.status === 'settled' ? 0 : d.totalAmount,
+            status: d.status === 'settled' ? ('open' as const) : ('settled' as const),
+          }
+        : d
+    );
+    this.saveDebts(updated);
+    return updated;
+  },
+  deleteDebt(id: string) {
+    const updated = this.getDebts().filter((d) => d.id !== id);
+    this.saveDebts(updated);
+    return updated;
+  },
+};

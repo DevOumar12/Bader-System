@@ -88,6 +88,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   const isHome = pathname === '/';
+  const isCleanHeaderPage =
+    isHome ||
+    ['/pilgrims', '/visas', '/pending', '/invoices', '/tickets', '/debts'].includes(pathname);
 
   const menuNavItems = [
     { href: '/', label: t.nav.dashboard, icon: Home },
@@ -100,7 +103,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   ];
 
   return (
-    <div className={`min-h-screen flex flex-col md:flex-row ${isHome ? 'bg-white' : 'bg-[#F6F9FC]'} text-[#0B497D]`}>
+    <div className={`min-h-screen flex flex-col md:flex-row ${isCleanHeaderPage ? 'bg-white' : 'bg-[#F6F9FC]'} text-[#0B497D]`}>
       {/* Desktop Sidebar */}
       <aside className="hidden md:flex md:w-68 md:flex-col bg-white border-e border-slate-200/70 shadow-[4px_0_24px_rgba(11,73,125,0.03)] shrink-0 z-20">
         <div className="p-5 flex items-center gap-3 border-b border-slate-100">
@@ -269,8 +272,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0 pb-28 md:pb-8">
-        {/* Glassmorphic Top Bar on inner pages */}
-        {!isHome && (
+        {/* Glassmorphic Top Bar on inner pages that don't have their own minimalist header */}
+        {!isCleanHeaderPage && (
           <header className="sticky top-0 z-30 bg-white/85 backdrop-blur-xl border-b border-slate-200/70 shadow-[0_4px_20px_rgba(11,73,125,0.04)] px-4 md:px-8 h-16 flex items-center justify-between">
             <div className="flex items-center gap-3 min-w-0">
               <button
@@ -319,7 +322,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </header>
         )}
 
-        {isDemoMode && !isHome && (
+        {isDemoMode && !isCleanHeaderPage && (
           <div className="bg-amber-50/90 border-b border-amber-100 px-4 py-1.5 text-[11px] text-amber-800 text-center font-medium">
             {t.demoModeBanner}
           </div>
@@ -327,7 +330,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         <main
           className={
-            isHome
+            isCleanHeaderPage
               ? 'flex-1 w-full'
               : 'flex-1 px-4 py-5 md:px-8 md:py-7 max-w-6xl w-full mx-auto'
           }

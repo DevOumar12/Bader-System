@@ -15,7 +15,8 @@ import {
 import { useLanguage } from '@/components/LanguageProvider';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { demoStore } from '@/lib/demo-store';
-import type { Pilgrim, UmrahPackage } from '@/lib/types';
+import { agencyRecords } from '@/lib/agency-records';
+import type { Pilgrim } from '@/lib/types';
 
 function PassportScannerBadgeIcon() {
   return (
@@ -45,32 +46,32 @@ function PassportScannerBadgeIcon() {
 export default function DashboardPage() {
   const { dir, lang } = useLanguage();
   const [pilgrims, setPilgrims] = useState<Pilgrim[]>([]);
-  const [packages, setPackages] = useState<UmrahPackage[]>([]);
-  const [logsCount, setLogsCount] = useState<number>(0);
+  const [invoicesCount, setInvoicesCount] = useState<number>(0);
+  const [ticketsCount, setTicketsCount] = useState<number>(0);
+  const [debtsCount, setDebtsCount] = useState<number>(0);
   const [loading, setLoading] = useState(true);
 
   const ChevronIcon = dir === 'rtl' ? ChevronLeft : ChevronRight;
 
   useEffect(() => {
+    setInvoicesCount(agencyRecords.getInvoices().length);
+    setTicketsCount(agencyRecords.getTickets().length);
+    setDebtsCount(agencyRecords.getDebts().filter((d) => d.status === 'open').length);
+
     async function load() {
       const supabase = getSupabaseBrowserClient();
       if (!supabase) {
         setPilgrims(demoStore.getPilgrims());
-        setPackages(demoStore.getPackages());
-        setLogsCount(demoStore.getLogs().length);
         setLoading(false);
         return;
       }
 
-      const [pilgrimsRes, packagesRes, logsRes] = await Promise.all([
-        supabase.from('pilgrims').select('*, umrah_packages(name)').order('created_at', { ascending: false }),
-        supabase.from('umrah_packages').select('*'),
-        supabase.from('notification_logs').select('id', { count: 'exact', head: true }),
-      ]);
+      const pilgrimsRes = await supabase
+        .from('pilgrims')
+        .select('*, umrah_packages(name)')
+        .order('created_at', { ascending: false });
 
       setPilgrims((pilgrimsRes.data as Pilgrim[]) || []);
-      setPackages((packagesRes.data as UmrahPackage[]) || []);
-      setLogsCount(logsRes.count ?? 0);
       setLoading(false);
     }
     load();
@@ -81,9 +82,6 @@ export default function DashboardPage() {
     (p) => p.visa_status === 'issued' || p.visa_status === 'notified'
   ).length;
   const inProgress = pilgrims.filter((p) => p.visa_status === 'pending').length;
-  const invoicesCount = logsCount;
-  const ticketsCount = packages.length;
-  const debtsCount = pilgrims.filter((p) => p.workflow_status === 'NeedsCorrection').length;
 
   const kpiCards = [
     {
@@ -95,7 +93,7 @@ export default function DashboardPage() {
       accentBar: 'from-[#0B497D] to-[#1D6EB0]',
     },
     {
-      href: '/pilgrims',
+      href: '/visas',
       value: visasIssued,
       label: lang === 'ar' ? 'تأشيرات الصادرة' : 'Visas Émis',
       icon: FileCheck2,
@@ -103,7 +101,7 @@ export default function DashboardPage() {
       accentBar: 'from-emerald-500 to-teal-500',
     },
     {
-      href: '/pilgrims',
+      href: '/pending',
       value: inProgress,
       label: lang === 'ar' ? 'قيد المعالجة' : 'En cours',
       icon: Clock,
@@ -111,7 +109,7 @@ export default function DashboardPage() {
       accentBar: 'from-[#E6A23C] to-amber-500',
     },
     {
-      href: '/logs',
+      href: '/invoices',
       value: invoicesCount,
       label: lang === 'ar' ? 'الفواتير' : 'Factures',
       icon: ReceiptText,
@@ -119,7 +117,7 @@ export default function DashboardPage() {
       accentBar: 'from-sky-500 to-[#0B497D]',
     },
     {
-      href: '/packages',
+      href: '/tickets',
       value: ticketsCount,
       label: lang === 'ar' ? 'تذاكر السفر' : 'Billets',
       icon: Plane,
@@ -127,7 +125,7 @@ export default function DashboardPage() {
       accentBar: 'from-[#C82A5B] to-rose-400',
     },
     {
-      href: '/pilgrims',
+      href: '/debts',
       value: debtsCount,
       label: lang === 'ar' ? 'دفتر الديون' : 'Créances',
       icon: Wallet,
