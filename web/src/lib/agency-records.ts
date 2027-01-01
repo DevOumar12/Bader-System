@@ -1,5 +1,13 @@
 'use client';
 
+export interface InvoiceLineItem {
+  ticketNumber: string;
+  passengerName: string;
+  travelClass: string;
+  parcours: string;
+  amount: number;
+}
+
 export interface InvoiceRecord {
   id: string;
   invoiceNumber: string;
@@ -7,9 +15,11 @@ export interface InvoiceRecord {
   phone: string;
   service: string;
   amount: number;
+  acompte?: number;
   currency: 'MRU' | 'SAR' | 'EUR' | 'USD';
   status: 'paid' | 'pending';
   date: string;
+  items?: InvoiceLineItem[];
 }
 
 export interface TicketRecord {
@@ -48,6 +58,14 @@ export interface StatementRecord {
   date: string;
 }
 
+export interface DevisLineItem {
+  quantity: number;
+  designation: string;
+  parcours: string;
+  passengerName: string;
+  unitPrice: number;
+}
+
 export interface DevisRecord {
   id: string;
   devisNumber: string;
@@ -56,8 +74,10 @@ export interface DevisRecord {
   description: string;
   amount: number;
   currency: 'MRU' | 'SAR' | 'EUR' | 'USD';
+  date?: string;
   validUntil: string;
   status: 'draft' | 'accepted';
+  items?: DevisLineItem[];
 }
 
 const KEYS = {
@@ -97,13 +117,16 @@ export const agencyRecords = {
   saveInvoices(items: InvoiceRecord[]) {
     safeWrite(KEYS.invoices, items);
   },
-  addInvoice(input: Omit<InvoiceRecord, 'id' | 'invoiceNumber'>): InvoiceRecord {
+  addInvoice(input: Omit<InvoiceRecord, 'id' | 'invoiceNumber'> & { invoiceNumber?: string }): InvoiceRecord {
     const existing = this.getInvoices();
-    const num = `INV-${String(existing.length + 101).padStart(4, '0')}`;
+    const now = new Date();
+    const mm = String(now.getMonth() + 1).padStart(2, '0');
+    const yy = String(now.getFullYear()).slice(-2);
+    const autoNum = `${String(existing.length + 2215).padStart(6, '0')}/ABK/${mm}/${yy}`;
     const item: InvoiceRecord = {
       ...input,
       id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
-      invoiceNumber: num,
+      invoiceNumber: input.invoiceNumber?.trim() || autoNum,
     };
     this.saveInvoices([item, ...existing]);
     return item;
@@ -211,13 +234,16 @@ export const agencyRecords = {
   saveDevis(items: DevisRecord[]) {
     safeWrite(KEYS.devis, items);
   },
-  addDevis(input: Omit<DevisRecord, 'id' | 'devisNumber'>): DevisRecord {
+  addDevis(input: Omit<DevisRecord, 'id' | 'devisNumber'> & { devisNumber?: string }): DevisRecord {
     const existing = this.getDevis();
-    const devisNumber = `DEV-${String(existing.length + 101).padStart(4, '0')}`;
+    const now = new Date();
+    const mm = String(now.getMonth() + 1).padStart(2, '0');
+    const yy = String(now.getFullYear()).slice(-2);
+    const autoNum = `${String(existing.length + 10002336)}/ABK/${mm}/${yy}`;
     const item: DevisRecord = {
       ...input,
       id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
-      devisNumber,
+      devisNumber: input.devisNumber?.trim() || autoNum,
     };
     this.saveDevis([item, ...existing]);
     return item;
