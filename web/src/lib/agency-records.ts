@@ -37,10 +37,35 @@ export interface DebtRecord {
   status: 'open' | 'settled';
 }
 
+export interface StatementRecord {
+  id: string;
+  refNumber: string;
+  accountName: string;
+  period: string;
+  totalDebit: number;
+  totalCredit: number;
+  currency: 'MRU' | 'SAR' | 'EUR' | 'USD';
+  date: string;
+}
+
+export interface DevisRecord {
+  id: string;
+  devisNumber: string;
+  clientName: string;
+  phone: string;
+  description: string;
+  amount: number;
+  currency: 'MRU' | 'SAR' | 'EUR' | 'USD';
+  validUntil: string;
+  status: 'draft' | 'accepted';
+}
+
 const KEYS = {
   invoices: 'abk_invoices_v1',
   tickets: 'abk_tickets_v1',
   debts: 'abk_debts_v1',
+  statements: 'abk_statements_v1',
+  devis: 'abk_devis_v1',
 };
 
 function safeRead<T>(key: string, fallback: T[]): T[] {
@@ -152,6 +177,61 @@ export const agencyRecords = {
   deleteDebt(id: string) {
     const updated = this.getDebts().filter((d) => d.id !== id);
     this.saveDebts(updated);
+    return updated;
+  },
+
+  // Relevé de compte (Account Statements)
+  getStatements(): StatementRecord[] {
+    return safeRead<StatementRecord>(KEYS.statements, []);
+  },
+  saveStatements(items: StatementRecord[]) {
+    safeWrite(KEYS.statements, items);
+  },
+  addStatement(input: Omit<StatementRecord, 'id' | 'refNumber'>): StatementRecord {
+    const existing = this.getStatements();
+    const refNumber = `REL-${String(existing.length + 101).padStart(4, '0')}`;
+    const item: StatementRecord = {
+      ...input,
+      id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
+      refNumber,
+    };
+    this.saveStatements([item, ...existing]);
+    return item;
+  },
+  deleteStatement(id: string) {
+    const updated = this.getStatements().filter((s) => s.id !== id);
+    this.saveStatements(updated);
+    return updated;
+  },
+
+  // Devis (Quotes)
+  getDevis(): DevisRecord[] {
+    return safeRead<DevisRecord>(KEYS.devis, []);
+  },
+  saveDevis(items: DevisRecord[]) {
+    safeWrite(KEYS.devis, items);
+  },
+  addDevis(input: Omit<DevisRecord, 'id' | 'devisNumber'>): DevisRecord {
+    const existing = this.getDevis();
+    const devisNumber = `DEV-${String(existing.length + 101).padStart(4, '0')}`;
+    const item: DevisRecord = {
+      ...input,
+      id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
+      devisNumber,
+    };
+    this.saveDevis([item, ...existing]);
+    return item;
+  },
+  toggleDevisStatus(id: string) {
+    const updated = this.getDevis().map((d) =>
+      d.id === id ? { ...d, status: d.status === 'accepted' ? ('draft' as const) : ('accepted' as const) } : d
+    );
+    this.saveDevis(updated);
+    return updated;
+  },
+  deleteDevis(id: string) {
+    const updated = this.getDevis().filter((d) => d.id !== id);
+    this.saveDevis(updated);
     return updated;
   },
 };

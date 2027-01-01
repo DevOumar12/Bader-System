@@ -14,6 +14,7 @@ import { useLanguage } from './LanguageProvider';
 
 interface SectionListShellProps {
   title: string;
+  backHref?: string;
   actionLabel: string;
   actionHref?: string;
   onActionClick?: () => void;
@@ -29,6 +30,7 @@ interface SectionListShellProps {
 
 export function SectionListShell({
   title,
+  backHref = '/',
   actionLabel,
   actionHref,
   onActionClick,
@@ -55,7 +57,7 @@ export function SectionListShell({
         {/* Top Header Row: Back Chevron + Bold Title (Right in RTL) | Crimson + Button (Left in RTL) */}
         <header className="flex items-center justify-between gap-3">
           <Link
-            href="/"
+            href={backHref}
             className="inline-flex items-center gap-1.5 group min-w-0"
           >
             <BackChevron

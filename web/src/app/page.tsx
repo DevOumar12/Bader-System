@@ -54,7 +54,11 @@ export default function DashboardPage() {
   const ChevronIcon = dir === 'rtl' ? ChevronLeft : ChevronRight;
 
   useEffect(() => {
-    setInvoicesCount(agencyRecords.getInvoices().length);
+    const totalReports =
+      agencyRecords.getInvoices().length +
+      agencyRecords.getStatements().length +
+      agencyRecords.getDevis().length;
+    setInvoicesCount(totalReports);
     setTicketsCount(agencyRecords.getTickets().length);
     setDebtsCount(agencyRecords.getDebts().filter((d) => d.status === 'open').length);
 
@@ -109,9 +113,9 @@ export default function DashboardPage() {
       accentBar: 'from-[#E6A23C] to-amber-500',
     },
     {
-      href: '/invoices',
+      href: '/reports',
       value: invoicesCount,
-      label: lang === 'ar' ? 'الفواتير' : 'Factures',
+      label: lang === 'ar' ? 'التقارير' : 'Rapports',
       icon: ReceiptText,
       iconBg: 'bg-sky-50 text-sky-700 ring-sky-700/15',
       accentBar: 'from-sky-500 to-[#0B497D]',

@@ -90,7 +90,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const isHome = pathname === '/';
   const isCleanHeaderPage =
     isHome ||
-    ['/scan', '/settings', '/pilgrims', '/visas', '/pending', '/invoices', '/tickets', '/debts'].includes(pathname);
+    [
+      '/scan',
+      '/settings',
+      '/pilgrims',
+      '/visas',
+      '/pending',
+      '/invoices',
+      '/reports',
+      '/reports/statement',
+      '/reports/devis',
+      '/tickets',
+      '/debts',
+    ].includes(pathname);
 
   const menuNavItems = [
     { href: '/', label: t.nav.dashboard, icon: Home },

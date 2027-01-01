@@ -61,7 +61,8 @@ export default function InvoicesPage() {
   return (
     <>
       <SectionListShell
-        title={lang === 'ar' ? 'الفواتير' : 'Factures'}
+        title="Factures"
+        backHref="/reports"
         actionLabel={lang === 'ar' ? 'فاتورة' : 'Facture'}
         onActionClick={() => setModalOpen(true)}
         searchValue={search}
