@@ -88,10 +88,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   const isHome = pathname === '/';
+  const isScannerFlow = pathname === '/scan' || pathname === '/scan/result';
   const isCleanHeaderPage =
     isHome ||
+    isScannerFlow ||
     [
-      '/scan',
       '/settings',
       '/pilgrims',
       '/visas',
@@ -284,7 +285,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       )}
 
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0 pb-28 md:pb-8">
+      <div className={`flex-1 flex flex-col min-w-0 ${isScannerFlow ? 'pb-0' : 'pb-28'} md:pb-8`}>
         <main
           className={
             isCleanHeaderPage
@@ -296,8 +297,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </main>
       </div>
 
-      {/* Floating 3-Icon Mobile Bottom Navbar: Home | Exchange Rate | Flight Radar */}
-      <div className="md:hidden fixed bottom-4 inset-x-5 z-40 flex justify-center pointer-events-none">
+      {/* Floating 3-Icon Mobile Bottom Navbar (hidden during full-screen passport scan flow) */}
+      {!isScannerFlow && (
+        <div className="md:hidden fixed bottom-4 inset-x-5 z-40 flex justify-center pointer-events-none">
         <nav className="pointer-events-auto w-full max-w-sm bg-white/95 backdrop-blur-xl border border-slate-200/80 rounded-full shadow-[0_14px_38px_rgba(11,73,125,0.14)] px-5 py-2 grid grid-cols-3 items-center gap-2">
           {/* 1. Home */}
           <Link
@@ -371,7 +373,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </span>
           </Link>
         </nav>
-      </div>
+        </div>
+      )}
     </div>
   );
 }
