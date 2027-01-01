@@ -60,16 +60,24 @@ function disconnectSocket() {
 }
 
 async function relayToNusukTab(payload) {
-  const nusukTabs = await chrome.tabs.query({ url: ['https://*.nusuk.sa/*', 'http://localhost/*'] });
-  let targetTab = nusukTabs.find((t) => t.active) || nusukTabs[0];
+  // 1. Prefer the currently active web tab (works on Nusuk, airline sites, visa portals, any form!)
+  const activeTabs = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  let targetTab = activeTabs.find((t) => t.url && /^https?:\/\//i.test(t.url));
 
+  // 2. Fallback to any open Nusuk tab if the active tab is not a normal webpage
   if (!targetTab) {
-    const activeTabs = await chrome.tabs.query({ active: true, currentWindow: true });
-    targetTab = activeTabs[0];
+    const nusukTabs = await chrome.tabs.query({ url: ['https://*.nusuk.sa/*'] });
+    targetTab = nusukTabs[0];
+  }
+
+  // 3. Fallback to any open http/https tab
+  if (!targetTab) {
+    const anyTabs = await chrome.tabs.query({ url: ['https://*/*', 'http://*/*'] });
+    targetTab = anyTabs[0];
   }
 
   if (!targetTab?.id) {
-    currentState.lastError = 'No active Nusuk tab found to auto-fill.';
+    currentState.lastError = 'No open webpage tab found to auto-fill.';
     return { ok: false, error: currentState.lastError };
   }
 
@@ -83,7 +91,7 @@ async function relayToNusukTab(payload) {
     return { ok: true, response };
   } catch (err) {
     currentState.lastError =
-      'Could not reach Nusuk tab content script. Refresh the Nusuk page and try again.';
+      'Could not reach page content script. Refresh the page and try again.';
     return { ok: false, error: err?.message || currentState.lastError };
   }
 }

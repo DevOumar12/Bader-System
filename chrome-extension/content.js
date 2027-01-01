@@ -221,20 +221,20 @@
     }, 4500);
   }
 
-  // Matches Nusuk's exact English & Arabic name fields
+  // Matches English, French & Arabic name fields across Nusuk, airlines, and any web form
   function findNusukNameFields(inputs) {
     const isAr = (h) => h.includes('عربي') || h.includes('arabic') || h.includes('arname') || h.endsWith('ar');
 
     return {
-      firstNameAr: findInputByPredicate(inputs, (h) => isAr(h) && (h.includes('الاسم الاول') || h.includes('first'))),
+      firstNameAr: findInputByPredicate(inputs, (h) => isAr(h) && (h.includes('الاسم الاول') || h.includes('الاسم الشخصي') || h.includes('first'))),
       fatherNameAr: findInputByPredicate(inputs, (h) => isAr(h) && (h.includes('اسم الاب') || h.includes('father'))),
       grandNameAr: findInputByPredicate(inputs, (h) => isAr(h) && (h.includes('اسم الجد') || h.includes('grand'))),
-      lastNameAr: findInputByPredicate(inputs, (h) => isAr(h) && (h.includes('اسم العائله') || h.includes('last') || h.includes('family'))),
+      lastNameAr: findInputByPredicate(inputs, (h) => isAr(h) && (h.includes('اسم العائله') || h.includes('الاسم العائلي') || h.includes('اللقب') || h.includes('last') || h.includes('family'))),
 
-      firstNameEn: findInputByPredicate(inputs, (h) => !isAr(h) && (h.includes('الاسم الاول') || h.includes('firstname') || h.includes('first_name') || h.includes('given'))),
-      fatherNameEn: findInputByPredicate(inputs, (h) => !isAr(h) && (h.includes('اسم الاب') || h.includes('father'))),
+      firstNameEn: findInputByPredicate(inputs, (h) => !isAr(h) && (h.includes('الاسم الاول') || h.includes('firstname') || h.includes('first_name') || h.includes('first name') || h.includes('given') || h.includes('prenom') || h.includes('prénom'))),
+      fatherNameEn: findInputByPredicate(inputs, (h) => !isAr(h) && (h.includes('اسم الاب') || h.includes('father') || h.includes('middle'))),
       grandNameEn: findInputByPredicate(inputs, (h) => !isAr(h) && (h.includes('اسم الجد') || h.includes('grand'))),
-      lastNameEn: findInputByPredicate(inputs, (h) => !isAr(h) && (h.includes('اسم العائله') || h.includes('lastname') || h.includes('last_name') || h.includes('family') || h.includes('surname'))),
+      lastNameEn: findInputByPredicate(inputs, (h) => !isAr(h) && (h.includes('اسم العائله') || h.includes('اللقب') || h.includes('lastname') || h.includes('last_name') || h.includes('last name') || h.includes('family') || h.includes('surname') || h.includes('nom de famille') || /\bnom\b/.test(h))),
     };
   }
 
@@ -284,7 +284,8 @@
 
     const inputs = getAllEditableInputs();
     const fields = findNusukNameFields(inputs);
-    if (!fields.firstNameAr && !fields.lastNameAr) return;
+    // Only show floating Arabic button on pages that actually have both Arabic and Latin name fields
+    if (!(fields.firstNameAr || fields.lastNameAr) || !(fields.firstNameEn || fields.lastNameEn)) return;
 
     const btn = document.createElement('button');
     btn.id = 'abk-arabic-helper-btn';
@@ -326,8 +327,8 @@
       const val = (opt.value || '').toLowerCase();
       const txt = (opt.textContent || '').trim().toLowerCase();
       if (val === target || txt === target) return true;
-      if (target === 'm' && (txt.includes('male') || txt.includes('ذكر') || val === 'male')) return true;
-      if (target === 'f' && (txt.includes('female') || txt.includes('أنثى') || txt.includes('انثى') || val === 'female')) return true;
+      if (target === 'm' && (txt.includes('male') || txt.includes('homme') || txt.includes('ذكر') || val === 'male' || val === 'mr')) return true;
+      if (target === 'f' && (txt.includes('female') || txt.includes('femme') || txt.includes('أنثى') || txt.includes('انثى') || val === 'female' || val === 'mrs' || val === 'ms')) return true;
       return txt.includes(target) && target.length >= 2;
     });
     if (match) {
@@ -363,15 +364,15 @@
     assign(nameFields.firstNameAr, firstAr);
     assign(nameFields.lastNameAr, lastAr);
 
-    // 3. Fill remaining passport/personal fields
+    // 3. Fill remaining passport/personal fields (AR + EN + FR)
     const otherMatchers = [
-      [data.passportNumber, ['passport', 'documentno', 'رقم الجواز', 'جواز']],
-      [data.nationality, ['nationality', 'citizenship', 'الجنسيه']],
-      [data.birthDate, ['birth', 'dob', 'تاريخ الميلاد']],
-      [data.expiryDate, ['expiry', 'expiration', 'تاريخ الانتهاء']],
-      [data.gender, ['gender', 'sex', 'الجنس']],
-      [data.phone, ['phone', 'mobile', 'الهاتف', 'الجوال']],
-      [data.email, ['email', 'البريد']],
+      [data.passportNumber, ['passport', 'passeport', 'documentno', 'docno', 'traveldoc', 'رقم الجواز', 'جواز']],
+      [data.nationality, ['nationality', 'nationalite', 'nationalité', 'citizenship', 'الجنسيه']],
+      [data.birthDate, ['birth', 'dob', 'naissance', 'تاريخ الميلاد']],
+      [data.expiryDate, ['expiry', 'expiration', 'expire', 'تاريخ الانتهاء', 'صلاحيه']],
+      [data.gender, ['gender', 'sex', 'sexe', 'الجنس']],
+      [data.phone, ['phone', 'mobile', 'telephone', 'téléphone', 'tel', 'الهاتف', 'الجوال']],
+      [data.email, ['email', 'e-mail', 'courriel', 'البريد']],
     ];
 
     for (const [val, keywords] of otherMatchers) {
@@ -382,8 +383,8 @@
 
     if (filledCount > 0) {
       showToast(
-        'تمت تعبئة نموذج نسك بنجاح (ABK-Umrah)',
-        `تم ملء ${filledCount} حقل بما فيها الاسم واللقب بالعربي (${firstAr} ${lastAr}).`
+        'تمت تعبئة بيانات الجواز بنجاح (ABK)',
+        `تم ملء ${filledCount} حقل تلقائياً (${firstAr} ${lastAr} • ${data.passportNumber || ''}).`
       );
     } else {
       showToast(

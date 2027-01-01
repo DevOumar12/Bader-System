@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "ABK-Umrah Nusuk Bridge",
-  "version": "2.0.0",
-  "description": "Real-time Passport MRZ Bridge between ABK-Umrah Mobile PWA and the Nusuk Portal.",
+  "name": "ABK-Umrah Passport Bridge",
+  "version": "2.1.0",
+  "description": "Real-time Passport Auto-Fill Bridge (Arabic + English + French) for Nusuk, Airlines, Visa Portals & any web form.",
   "icons": {
     "16": "icons/abk-logo.png",
     "48": "icons/abk-logo.png",
@@ -10,9 +10,8 @@
   },
   "permissions": ["storage", "tabs", "activeTab", "alarms"],
   "host_permissions": [
-    "https://*.nusuk.sa/*",
-    "https://*.supabase.co/*",
-    "http://localhost/*"
+    "https://*/*",
+    "http://*/*"
   ],
   "background": {
     "service_worker": "background.js",
@@ -20,7 +19,7 @@
   },
   "action": {
     "default_popup": "popup.html",
-    "default_title": "ABK-Umrah Nusuk Bridge",
+    "default_title": "ABK-Umrah Passport Bridge",
     "default_icon": {
       "16": "icons/abk-logo.png",
       "48": "icons/abk-logo.png",
@@ -29,7 +28,7 @@
   },
   "content_scripts": [
     {
-      "matches": ["https://*.nusuk.sa/*", "http://localhost/*"],
+      "matches": ["https://*/*", "http://*/*"],
       "js": ["content.js"],
       "run_at": "document_idle"
     }
