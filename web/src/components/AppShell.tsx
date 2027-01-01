@@ -125,7 +125,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <img
             src="/icons/abk-logo.png"
             alt="Agence Badr Al Koubra"
-            className="w-12 h-12 rounded-full object-contain bg-white p-0.5 shadow-sm ring-2 ring-[#E6A23C]/25 shrink-0"
+            className="w-16 h-16 object-contain shrink-0"
           />
           <div className="min-w-0">
             <div className="font-extrabold text-sm text-[#0B497D] truncate">{t.appName}</div>
@@ -212,7 +212,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <img
                   src="/icons/abk-logo.png"
                   alt="ABK"
-                  className="w-11 h-11 rounded-full object-contain bg-white p-0.5 ring-2 ring-[#E6A23C]/60 shrink-0"
+                  className="w-14 h-14 rounded-xl object-contain bg-white p-1 shrink-0"
                 />
                 <div className="min-w-0">
                   <div className="font-extrabold text-sm truncate">{t.appName}</div>

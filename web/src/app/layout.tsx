@@ -11,8 +11,8 @@ export const metadata: Metadata = {
     'PWA Passport MRZ Scanner, Nusuk Chrome Extension Bridge & Automated Visa Notification System',
   manifest: '/manifest.json',
   icons: {
-    icon: '/icons/abk-logo.png',
-    apple: '/icons/abk-logo.png',
+    icon: '/icons/abk-icon-192.png',
+    apple: '/icons/abk-icon-512.png',
   },
   appleWebApp: {
     capable: true,
