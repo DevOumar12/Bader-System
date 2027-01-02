@@ -1,4 +1,5 @@
 import type { DevisRecord, InvoiceRecord } from './agency-records';
+import { brandingAssets } from './branding-assets';
 
 const UNITS = [
   '',
@@ -151,6 +152,20 @@ function openPrintableDocument(title: string, bodyHtml: string) {
   }
 
   const origin = window.location.origin;
+  const assets = brandingAssets.get();
+  const hasCustomLetterhead = Boolean(assets.letterheadDataUrl);
+  const hasCustomStamp = Boolean(assets.stampDataUrl);
+
+  const signatureBlock = hasCustomStamp
+    ? `<div class="signature-wrap">
+        <div class="signature-label">Signature et Cachet</div>
+        <img class="stamp-img" src="${assets.stampDataUrl}" alt="Cachet et Signature" />
+      </div>`
+    : `<div class="signature-wrap">
+        <div class="signature-label">Signature et Cachet</div>
+      </div>`;
+
+  const finalBody = bodyHtml.replace('<div class="signature">Signature et Cachet</div>', signatureBlock);
 
   win.document.write(`<!DOCTYPE html>
 <html lang="fr" dir="ltr">
@@ -158,7 +173,7 @@ function openPrintableDocument(title: string, bodyHtml: string) {
   <meta charset="UTF-8" />
   <title>${escapeHtml(title)}</title>
   <style>
-    @page { size: A4; margin: 16mm 14mm; }
+    @page { size: A4; margin: ${hasCustomLetterhead ? '0' : '16mm 14mm'}; }
     * { box-sizing: border-box; }
     body {
       margin: 0;
@@ -166,15 +181,34 @@ function openPrintableDocument(title: string, bodyHtml: string) {
       background: #f1f5f9;
       font-family: 'Segoe UI', 'Arial Narrow', Arial, sans-serif;
       color: #111827;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
     }
     .page {
       width: 210mm;
-      min-height: 280mm;
+      min-height: 297mm;
       margin: 0 auto;
       background: #ffffff;
-      padding: 16mm 14mm;
+      padding: ${hasCustomLetterhead ? '42mm 14mm 32mm' : '16mm 14mm'};
       box-shadow: 0 10px 30px rgba(0,0,0,0.12);
       position: relative;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .letterhead-bg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      pointer-events: none;
+      z-index: 0;
+    }
+    .page-content {
+      position: relative;
+      z-index: 1;
+      flex: 1;
       display: flex;
       flex-direction: column;
     }
@@ -219,6 +253,7 @@ function openPrintableDocument(title: string, bodyHtml: string) {
       border-collapse: collapse;
       font-size: 13px;
       margin-top: 8px;
+      background: rgba(255,255,255,0.86);
     }
     table.doc-table th {
       background: #b8bcc2;
@@ -253,6 +288,7 @@ function openPrintableDocument(title: string, bodyHtml: string) {
       border-collapse: collapse;
       width: 48%;
       font-size: 13.5px;
+      background: rgba(255,255,255,0.9);
     }
     table.summary-table td {
       border: 1.5px solid #1f2937;
@@ -263,18 +299,33 @@ function openPrintableDocument(title: string, bodyHtml: string) {
       font-size: 14px;
       line-height: 1.6;
     }
-    .signature {
+    .signature-wrap {
       margin-top: auto;
-      padding-top: 48px;
-      text-align: right;
+      padding-top: 36px;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+    }
+    .signature-label {
       font-size: 15px;
       font-weight: 700;
       text-decoration: underline;
     }
+    .stamp-img {
+      margin-top: -6px;
+      max-width: 170px;
+      max-height: 120px;
+      object-fit: contain;
+    }
     @media print {
       body { background: #fff; padding: 0; }
       .toolbar { display: none; }
-      .page { width: 100%; min-height: auto; box-shadow: none; padding: 0; }
+      .page {
+        width: 210mm;
+        min-height: 297mm;
+        box-shadow: none;
+        padding: ${hasCustomLetterhead ? '42mm 14mm 32mm' : '0'};
+      }
     }
   </style>
 </head>
@@ -284,20 +335,27 @@ function openPrintableDocument(title: string, bodyHtml: string) {
     <button class="btn btn-close" onclick="window.close()">إغلاق</button>
   </div>
   <div class="page">
-    <div class="letterhead">
-      <div class="lh-left">
-        <img class="lh-logo" src="${origin}/icons/abk-logo.png" alt="ABK" />
-        <div>
-          <div class="lh-brand">AGENCE BADR AL KOUBRA</div>
-          <div class="lh-sub">Voyages, Billetterie, Hajj &amp; Omra</div>
-        </div>
-      </div>
-      <div class="lh-ar">
-        <div class="lh-ar-title">وكالة بدر الكبرى</div>
-        <div class="lh-ar-sub">للسفريات والحج والعمرة • نواكشوط</div>
-      </div>
+    ${hasCustomLetterhead ? `<img class="letterhead-bg" src="${assets.letterheadDataUrl}" alt="En-tête A4" />` : ''}
+    <div class="page-content">
+      ${
+        !hasCustomLetterhead
+          ? `<div class="letterhead">
+              <div class="lh-left">
+                <img class="lh-logo" src="${origin}/icons/abk-logo.png" alt="ABK" />
+                <div>
+                  <div class="lh-brand">AGENCE BADR AL KOUBRA</div>
+                  <div class="lh-sub">Voyages, Billetterie, Hajj &amp; Omra</div>
+                </div>
+              </div>
+              <div class="lh-ar">
+                <div class="lh-ar-title">وكالة بدر الكبرى</div>
+                <div class="lh-ar-sub">للسفريات والحج والعمرة • نواكشوط</div>
+              </div>
+            </div>`
+          : ''
+      }
+      ${finalBody}
     </div>
-    ${bodyHtml}
   </div>
   <script>
     window.onload = function() {
